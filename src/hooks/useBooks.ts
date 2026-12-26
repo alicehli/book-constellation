@@ -2,14 +2,30 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Book, EnrichmentProgress } from "@/lib/types";
-import { AnalyzerEdge, clearClaudeEdgeCache } from "@/lib/analyzer";
+import { AnalyzerEdge, clearClaudeEdgeCache, connectBooks, ConnectMode } from "@/lib/analyzer";
 import { enrichBooks } from "@/lib/googleBooks";
-import { loadBooks, novelBooks, saveBooks } from "@/lib/storage";
+import { enrichmentOf, LIBRARY_URL, mergeLibrary } from "@/lib/library";
+import { parseLibraryJson } from "@/lib/parseInput";
+import { clearEdges, loadBooks, loadEdges, novelBooks, saveBooks, saveEdges } from "@/lib/storage";
 import { hasKnownGenre } from "@/lib/buildGraph";
 
 export const READ_ONLY = process.env.NEXT_PUBLIC_READ_ONLY === "true";
 const REENRICH_FLAG_KEY = "bookgraph-reenriched";
 let backgroundPassStarted = false;
+
+export interface SyncResult {
+  added: number;
+  matched: number;
+  removed: string[];
+  newConnections: number;
+  failedLookups: number;
+}
+
+async function fetchFresh(url: string): Promise<unknown> {
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Could not load ${url} (${res.status}).`);
+  return res.json();
+}
 
 export function useBooks() {
   const [books, setBooks] = useState<Book[]>([]);
@@ -34,9 +50,11 @@ export function useBooks() {
     }
 
     const stored = loadBooks();
+    const storedEdges = loadEdges();
     // Deferred so state is set from a callback rather than synchronously in the effect
     queueMicrotask(() => {
       setBooks(stored);
+      setPrecomputedEdges(storedEdges);
       setHydrated(true);
     });
 
@@ -60,7 +78,11 @@ export function useBooks() {
           .filter((b) => b.enriched && (b.subjects.length > 0 || !original.get(b.id)!.enriched))
           .map((b) => [b.id, b])
       );
-      const apply = (list: Book[]) => list.map((b) => fixed.get(b.id) ?? b);
+      // Only the looked-up fields: a sync may have refreshed the rest in the meantime
+      const apply = (list: Book[]) => list.map((b) => {
+        const result = fixed.get(b.id);
+        return result ? { ...b, ...enrichmentOf(result) } : b;
+      });
       // Write straight to storage so results survive even if this component unmounted
       saveBooks(apply(loadBooks()));
       setBooks(apply);
@@ -80,6 +102,8 @@ export function useBooks() {
     const fresh = novelBooks(booksRef.current, incoming);
     if (fresh.length === 0) return;
     setBooks((prev) => [...prev, ...novelBooks(prev, fresh)]);
+    setPrecomputedEdges(undefined);
+    clearEdges();
 
     const toEnrich = fresh.filter((b) => !b.enriched);
     if (toEnrich.length === 0) return;
@@ -100,12 +124,53 @@ export function useBooks() {
     setTimeout(() => setProgress(null), 2000);
   }, []);
 
+  /**
+   * Replaces this browser's library with the committed galaxy updated from alicehli.com.
+   * Throws on any failure, leaving the saved library as it was. Null in read-only mode.
+   */
+  const syncLibrary = useCallback(async (mode: ConnectMode): Promise<SyncResult | null> => {
+    if (READ_ONLY) return null;
+
+    const [committed, library] = await Promise.all([
+      fetchFresh("/alice-library.json") as Promise<{ books: Book[]; edges: AnalyzerEdge[] }>,
+      fetchFresh(LIBRARY_URL),
+    ]);
+    const merged = mergeLibrary(committed.books, parseLibraryJson(library));
+    // Before enrichment: this needs only titles, so a failure shows before a minute of lookups
+    const edges = await connectBooks(merged.books, mode, committed.edges, merged.newlyRead);
+
+    const toEnrich = merged.books.filter((b) => !b.enriched);
+    const enriched = await enrichBooks(toEnrich, (current, currentTitle) => {
+      setProgress({ total: toEnrich.length, current, currentTitle, done: false });
+    });
+    setProgress(null);
+    const enrichedById = new Map(enriched.map((b) => [b.id, b]));
+    const next = merged.books.map((b) => enrichedById.get(b.id) ?? b);
+
+    saveBooks(next);
+    saveEdges(edges);
+    setBooks(next);
+    setPrecomputedEdges(edges);
+
+    const pairOf = (e: AnalyzerEdge) => [e.source, e.target].sort().join("|");
+    const committedPairs = new Set(committed.edges.map(pairOf));
+    return {
+      added: merged.added.length,
+      matched: merged.books.length - merged.added.length,
+      removed: merged.removed.map((b) => b.title),
+      newConnections: edges.filter((e) => !committedPairs.has(pairOf(e))).length,
+      failedLookups: enriched.filter((b) => !b.enriched).length,
+    };
+  }, []);
+
   const clearLibrary = useCallback(() => {
     if (READ_ONLY) return;
     setBooks([]);
     saveBooks([]);
+    setPrecomputedEdges(undefined);
+    clearEdges();
     clearClaudeEdgeCache();
   }, []);
 
-  return { books, precomputedEdges, addBooks, clearLibrary, progress, hydrated, readOnly: READ_ONLY };
+  return { books, precomputedEdges, addBooks, syncLibrary, clearLibrary, progress, hydrated, readOnly: READ_ONLY };
 }

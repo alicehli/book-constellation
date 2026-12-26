@@ -237,9 +237,19 @@ async function fetchClaudeEdges(themes: BookThemes[]): Promise<ClaudeRawEdge[]> 
   return request;
 }
 
-async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
-  const rawEdges = await fetchClaudeEdges(themes);
+const pairKeyOf = (a: string, b: string) => (a < b ? `${a}|||${b}` : `${b}|||${a}`);
 
+/**
+ * Turn Claude's title pairs into edges between book ids, at most five per book.
+ * `kept` edges come first in the result and count towards that limit. With `newIds`,
+ * a pair holding none of those books is dropped.
+ */
+export function resolveClaudeEdges(
+  rawEdges: ClaudeRawEdge[],
+  books: Pick<Book, "id" | "title">[],
+  kept: AnalyzerEdge[] = [],
+  newIds?: Set<string>,
+): AnalyzerEdge[] {
   // Claude receives books as "Title by Author" and echoes that format back.
   // Strip the " by <author>" suffix before matching.
   function stripAuthor(s: string): string {
@@ -255,9 +265,9 @@ async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
   // Build lookup maps
   const byNormTitle    = new Map<string, string>(); // normTitle(title)   → id
   const byNormNoArt    = new Map<string, string>(); // normForMatch(title) → id
-  for (const t of themes) {
-    byNormTitle.set(normTitle(t.title), t.bookId);
-    byNormNoArt.set(normForMatch(t.title), t.bookId);
+  for (const b of books) {
+    byNormTitle.set(normTitle(b.title), b.id);
+    byNormNoArt.set(normForMatch(b.title), b.id);
   }
 
   function resolveId(raw: string): string | undefined {
@@ -290,8 +300,14 @@ async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
   const edgeCount = new Map<string, number>();
   const seenPairs = new Set<string>();
   const MAX_PER_BOOK = 5;
-  const edges: AnalyzerEdge[] = [];
+  const edges: AnalyzerEdge[] = [...kept];
   const unmatched: string[] = [];
+
+  for (const { source, target } of kept) {
+    seenPairs.add(pairKeyOf(source, target));
+    edgeCount.set(source, (edgeCount.get(source) ?? 0) + 1);
+    edgeCount.set(target, (edgeCount.get(target) ?? 0) + 1);
+  }
 
   for (const raw of rawEdges) {
     const srcId = resolveId(raw.a);
@@ -302,8 +318,9 @@ async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
       continue;
     }
     if (srcId === tgtId) continue;
+    if (newIds && !newIds.has(srcId) && !newIds.has(tgtId)) continue;
 
-    const pairKey = srcId < tgtId ? `${srcId}|||${tgtId}` : `${tgtId}|||${srcId}`;
+    const pairKey = pairKeyOf(srcId, tgtId);
     if (seenPairs.has(pairKey)) continue;
     seenPairs.add(pairKey);
 
@@ -327,6 +344,52 @@ async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
     console.warn(`Claude edges: ${unmatched.length}/${rawEdges.length} referenced unknown titles, e.g.`, unmatched.slice(0, 5));
   }
 
+  return edges;
+}
+
+async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
+  const rawEdges = await fetchClaudeEdges(themes);
+  return resolveClaudeEdges(rawEdges, themes.map((t) => ({ id: t.bookId, title: t.title })));
+}
+
+/** `new` connects only newly read books and keeps the other connections; `all` rebuilds every one */
+export type ConnectMode = "new" | "all";
+
+/**
+ * Connections for a synced library, always from Claude: it ignores NEXT_PUBLIC_ANALYSIS_MODE
+ * and the edge cache. Throws when the request fails, or when a rebuild finds nothing.
+ */
+export async function connectBooks(
+  books: Book[],
+  mode: ConnectMode,
+  existingEdges: AnalyzerEdge[],
+  newlyRead: string[],
+): Promise<AnalyzerEdge[]> {
+  const onGraph = deduplicateBooks(books);
+  const readBooks = onGraph.filter(isRead);
+  const newIds = new Set(newlyRead);
+  const newBooks = readBooks.filter((b) => newIds.has(b.id));
+
+  const graphIds = new Set(onGraph.map((b) => b.id));
+  const kept = mode === "new"
+    ? existingEdges.filter((e) => graphIds.has(e.source) && graphIds.has(e.target))
+    : [];
+  if (mode === "new" && newBooks.length === 0) return kept;
+
+  const toInput = (b: Book) => ({ title: b.title, author: b.author });
+  const res = await fetch("/api/analyze-library", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      books: readBooks.map(toInput),
+      ...(mode === "new" && { newBooks: newBooks.map(toInput) }),
+    }),
+  });
+  if (!res.ok) throw new Error(`Finding connections failed (${res.status}).`);
+
+  const { edges: rawEdges } = await res.json() as { edges: ClaudeRawEdge[] };
+  const edges = resolveClaudeEdges(rawEdges, readBooks, kept, mode === "new" ? newIds : undefined);
+  if (mode === "all" && edges.length === 0) throw new Error("Claude found no connections.");
   return edges;
 }
 

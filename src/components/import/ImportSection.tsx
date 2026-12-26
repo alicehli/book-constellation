@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import CSVDropzone from "./CSVDropzone";
 import TextImport from "./TextImport";
 import MatchConfirm, { MatchGroup } from "./MatchConfirm";
+import SyncControl from "./SyncControl";
 import { useBooks } from "@/hooks/useBooks";
 import { findCandidates, candidateToBook } from "@/lib/googleBooks";
 import { GoogleBooksCandidate, Book } from "@/lib/types";
@@ -14,12 +15,13 @@ type Step = "input" | "confirming";
 const SEARCH_CONCURRENCY = 4;
 
 export default function ImportSection() {
-  const { books, addBooks, progress } = useBooks();
+  const { books, addBooks, syncLibrary, progress } = useBooks();
   const router = useRouter();
   const [tab, setTab] = useState<"csv" | "text">("csv");
   const [step, setStep] = useState<Step>("input");
   const [matchGroups, setMatchGroups] = useState<MatchGroup[]>([]);
   const [searching, setSearching] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const handleCSVBooks = async (parsed: Book[]) => {
     await addBooks(parsed);
@@ -59,6 +61,8 @@ export default function ImportSection() {
     <div className="w-full max-w-lg">
       {step === "input" && (
         <>
+          <SyncControl onSync={syncLibrary} syncing={syncing} onSyncingChange={setSyncing} />
+
           {/* Tab switcher */}
           <div className="flex rounded-xl bg-white/[0.04] border border-white/8 p-1 mb-6">
             {(["csv", "text"] as const).map((t) => (
@@ -99,7 +103,7 @@ export default function ImportSection() {
           )}
 
           {/* Go to graph if library already exists */}
-          {books.length > 0 && !isEnriching && (
+          {books.length > 0 && !isEnriching && !syncing && (
             <button
               onClick={() => router.push("/graph")}
               className="mt-6 w-full rounded-xl border border-white/10 py-2.5 text-sm text-white/50 hover:text-white/80 hover:border-white/20 transition-colors"

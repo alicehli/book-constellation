@@ -36,6 +36,36 @@ export function parseGoodreadsCSV(csvText: string): Book[] {
     });
 }
 
+interface LibraryEntry {
+  id: string;
+  title: string;
+  author: string;
+  rating: number; // 0 when unrated
+  read: string; // "" when undated
+  shelves: string[];
+  exclusiveShelf: string;
+  review: string;
+}
+
+/** Books from alicehli.com's library.json. Throws when `raw` is not a non-empty array. */
+export function parseLibraryJson(raw: unknown): Book[] {
+  if (!Array.isArray(raw) || raw.length === 0) throw new Error("The book list is empty or not a list.");
+
+  return (raw as LibraryEntry[]).map((entry) => ({
+    id: nanoid(),
+    goodreadsId: entry.id,
+    title: entry.title,
+    author: entry.author,
+    rating: entry.rating || undefined,
+    dateRead: entry.read || undefined,
+    shelves: entry.shelves,
+    exclusiveShelf: entry.exclusiveShelf,
+    review: entry.review || undefined,
+    subjects: [],
+    enriched: false,
+  }));
+}
+
 // One title per line — commas are common inside titles ("Guns, Germs, and Steel")
 export function parsePlainText(raw: string): string[] {
   return raw

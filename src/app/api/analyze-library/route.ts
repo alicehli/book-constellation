@@ -12,10 +12,18 @@ export interface ClaudeEdge {
   themes: string[];
 }
 
-async function callClaude(books: BookInput[], apiKey: string, retries = 3): Promise<ClaudeEdge[]> {
+const bookList = (books: BookInput[]) => books.map((b) => `${b.title} by ${b.author}`).join("\n");
+
+/** Pairs across the whole library, or only pairs with a new book when `newBooks` is non-empty. Throws when Claude fails. */
+async function callClaude(
+  books: BookInput[], newBooks: BookInput[], apiKey: string, retries = 3
+): Promise<ClaudeEdge[]> {
+  const scope = newBooks.length > 0
+    ? "Every pair must contain at least one book from the New books list; the other can be any book in the library. Aim for 1–2 pairs per new book."
+    : "Not all books need to connect. Aim for 1–2 connections per book; only go to 3 for books with exceptionally strong thematic ties. Return at most 400 pairs total.";
   const prompt = `Here is a personal book library. Identify pairs of books that share meaningful thematic connections — similar ideas, emotional territory, moral questions, settings, or character dynamics.
 
-Return ONLY pairs where you are confident the connection is real and specific. Not all books need to connect. Aim for 1–2 connections per book; only go to 3 for books with exceptionally strong thematic ties. Return at most 400 pairs total. Avoid connecting books just because they share a broad genre.
+Return ONLY pairs where you are confident the connection is real and specific. ${scope} Avoid connecting books just because they share a broad genre.
 
 For each pair, include 2–4 short theme labels describing the shared territory (e.g. "grief-and-loss", "colonial-violence", "coming-of-age", "systemic-oppression", "motherhood", "war-trauma", "scientific-ethics", "moral-complicity"). Be specific — not "family" but "estrangement", not "history" but "post-colonial-legacy".
 
@@ -23,7 +31,7 @@ Respond with JSON only — no preamble, no explanation, no markdown fences:
 { "edges": [{ "a": "Title A", "b": "Title B", "themes": ["tag1", "tag2"] }, ...] }
 
 Books:
-${books.map((b) => `${b.title} by ${b.author}`).join("\n")}`;
+${bookList(books)}${newBooks.length > 0 ? `\n\nNew books:\n${bookList(newBooks)}` : ""}`;
 
   let delay = 10_000;
   for (let attempt = 0; attempt <= retries; attempt++) {
@@ -44,8 +52,7 @@ ${books.map((b) => `${b.title} by ${b.author}`).join("\n")}`;
 
     if (res.status === 429) {
       if (attempt === retries) {
-        console.error("analyze-library: exhausted retries on rate limit");
-        return [];
+        throw new Error("exhausted retries on rate limit");
       }
       console.warn(`analyze-library: rate limited — waiting ${delay / 1000}s`);
       await new Promise((r) => setTimeout(r, delay));
@@ -54,8 +61,7 @@ ${books.map((b) => `${b.title} by ${b.author}`).join("\n")}`;
     }
 
     if (!res.ok) {
-      console.error("analyze-library API error:", res.status, await res.text());
-      return [];
+      throw new Error(`API error ${res.status}: ${await res.text()}`);
     }
 
     const data = await res.json();
@@ -67,23 +73,29 @@ ${books.map((b) => `${b.title} by ${b.author}`).join("\n")}`;
 
     const edges: ClaudeEdge[] = [];
     const rawEdges = raw["edges"];
-    if (Array.isArray(rawEdges)) {
-      for (const e of rawEdges) {
-        if (e && typeof e.a === "string" && typeof e.b === "string" && Array.isArray(e.themes)) {
-          edges.push({
-            a: e.a,
-            b: e.b,
-            themes: (e.themes as unknown[])
-              .filter((t): t is string => typeof t === "string")
-              .map((t) => t.toLowerCase().trim().replace(/\s+/g, "-"))
-              .filter((t) => t.length > 0 && t.length <= 50),
-          });
-        }
+    if (!Array.isArray(rawEdges)) throw new Error("the answer held no list of pairs");
+    for (const e of rawEdges) {
+      if (e && typeof e.a === "string" && typeof e.b === "string" && Array.isArray(e.themes)) {
+        edges.push({
+          a: e.a,
+          b: e.b,
+          themes: (e.themes as unknown[])
+            .filter((t): t is string => typeof t === "string")
+            .map((t) => t.toLowerCase().trim().replace(/\s+/g, "-"))
+            .filter((t) => t.length > 0 && t.length <= 50),
+        });
       }
     }
     return edges;
   }
-  return [];
+  throw new Error("no attempt was made");
+}
+
+function parseBooks(raw: unknown): BookInput[] {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((b: unknown): b is BookInput =>
+      !!b && typeof (b as BookInput).title === "string" && typeof (b as BookInput).author === "string")
+    .map((b) => ({ title: b.title.slice(0, 200), author: b.author.slice(0, 100) }));
 }
 
 const MAX_BOOKS = 1000;
@@ -93,23 +105,21 @@ export async function POST(req: NextRequest) {
   if (process.env.NEXT_PUBLIC_READ_ONLY === "true") return new NextResponse(null, { status: 404 });
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return NextResponse.json({ edges: [] });
+  if (!apiKey) return NextResponse.json({ edges: [], error: "ANTHROPIC_API_KEY is not set" }, { status: 503 });
 
   const body = await req.json().catch(() => null);
-  const books: BookInput[] = (Array.isArray(body?.books) ? body.books : [])
-    .filter((b: unknown): b is BookInput =>
-      !!b && typeof (b as BookInput).title === "string" && typeof (b as BookInput).author === "string")
-    .map((b: BookInput) => ({ title: b.title.slice(0, 200), author: b.author.slice(0, 100) }));
+  const books = parseBooks(body?.books);
+  const newBooks = parseBooks(body?.newBooks);
   if (books.length === 0) return NextResponse.json({ edges: [] });
-  if (books.length > MAX_BOOKS) {
+  if (books.length > MAX_BOOKS || newBooks.length > MAX_BOOKS) {
     return NextResponse.json({ error: `At most ${MAX_BOOKS} books` }, { status: 413 });
   }
 
   try {
-    const edges = await callClaude(books, apiKey);
+    const edges = await callClaude(books, newBooks, apiKey);
     return NextResponse.json({ edges });
   } catch (err) {
     console.error("analyze-library error:", err);
-    return NextResponse.json({ edges: [] });
+    return NextResponse.json({ edges: [], error: "Claude could not find connections" }, { status: 502 });
   }
 }

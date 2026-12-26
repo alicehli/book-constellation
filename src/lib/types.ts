@@ -1,5 +1,6 @@
 export interface Book {
   id: string;
+  goodreadsId?: string;
   title: string;
   author: string;
   rating?: number; // 1–5 from Goodreads
