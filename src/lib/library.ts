@@ -29,7 +29,6 @@ const FALLBACK_KEYS: ((book: Book) => string | undefined)[] = [
   (b) => keyWhenTitled(b, fullTitle(b)),
 ];
 
-/** Makes `existing` match `incoming` exactly, keeping the ids and enrichment of matched books. */
 export function mergeLibrary(existing: Book[], incoming: Book[]): LibraryMerge {
   const matches = new Map<Book, Book>(); // incoming → existing
   const used = new Set<Book>();

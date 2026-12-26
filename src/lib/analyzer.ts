@@ -237,13 +237,9 @@ async function fetchClaudeEdges(themes: BookThemes[]): Promise<ClaudeRawEdge[]> 
   return request;
 }
 
-const pairKeyOf = (a: string, b: string) => (a < b ? `${a}|||${b}` : `${b}|||${a}`);
+export const pairKeyOf = (a: string, b: string) => (a < b ? `${a}|||${b}` : `${b}|||${a}`);
 
-/**
- * Turn Claude's title pairs into edges between book ids, at most five per book.
- * `kept` edges come first in the result and count towards that limit. With `newIds`,
- * a pair holding none of those books is dropped.
- */
+/** Kept edges count towards the per-book limit, so full books gain no new ones. */
 export function resolveClaudeEdges(
   rawEdges: ClaudeRawEdge[],
   books: Pick<Book, "id" | "title">[],
@@ -355,10 +351,7 @@ async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
 /** `new` connects only newly read books and keeps the other connections; `all` rebuilds every one */
 export type ConnectMode = "new" | "all";
 
-/**
- * Connections for a synced library, always from Claude: it ignores NEXT_PUBLIC_ANALYSIS_MODE
- * and the edge cache. Throws when the request fails, or when a rebuild finds nothing.
- */
+/** Always asks Claude, ignoring NEXT_PUBLIC_ANALYSIS_MODE and the edge cache, so `all` is a real rebuild. */
 export async function connectBooks(
   books: Book[],
   mode: ConnectMode,
@@ -385,7 +378,10 @@ export async function connectBooks(
       ...(mode === "new" && { newBooks: newBooks.map(toInput) }),
     }),
   });
-  if (!res.ok) throw new Error(`Finding connections failed (${res.status}).`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(`Finding connections failed: ${body?.error ?? res.status}.`);
+  }
 
   const { edges: rawEdges } = await res.json() as { edges: ClaudeRawEdge[] };
   const edges = resolveClaudeEdges(rawEdges, readBooks, kept, mode === "new" ? newIds : undefined);

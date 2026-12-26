@@ -47,9 +47,17 @@ interface LibraryEntry {
   review: string;
 }
 
-/** Books from alicehli.com's library.json. Throws when `raw` is not a non-empty array. */
+function isLibraryEntry(raw: unknown): raw is LibraryEntry {
+  const entry = raw as LibraryEntry | null;
+  return !!entry && Array.isArray(entry.shelves) &&
+    [entry.id, entry.title, entry.author, entry.exclusiveShelf].every((v) => typeof v === "string");
+}
+
 export function parseLibraryJson(raw: unknown): Book[] {
   if (!Array.isArray(raw) || raw.length === 0) throw new Error("The book list is empty or not a list.");
+
+  const invalid = raw.findIndex((entry) => !isLibraryEntry(entry));
+  if (invalid !== -1) throw new Error(`Entry ${invalid} of the book list is malformed.`);
 
   return (raw as LibraryEntry[]).map((entry) => ({
     id: nanoid(),

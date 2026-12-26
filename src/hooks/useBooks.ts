@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Book, EnrichmentProgress } from "@/lib/types";
-import { AnalyzerEdge, clearClaudeEdgeCache, connectBooks, ConnectMode } from "@/lib/analyzer";
+import { AnalyzerEdge, clearClaudeEdgeCache, connectBooks, ConnectMode, pairKeyOf } from "@/lib/analyzer";
 import { enrichBooks } from "@/lib/googleBooks";
 import { enrichmentOf, LIBRARY_URL, mergeLibrary } from "@/lib/library";
 import { parseLibraryJson } from "@/lib/parseInput";
@@ -124,10 +124,7 @@ export function useBooks() {
     setTimeout(() => setProgress(null), 2000);
   }, []);
 
-  /**
-   * Replaces this browser's library with the committed galaxy updated from alicehli.com.
-   * Throws on any failure, leaving the saved library as it was. Null in read-only mode.
-   */
+  /** Starts from the committed galaxy, not this browser's saved books. Any failure throws and leaves those unchanged. */
   const syncLibrary = useCallback(async (mode: ConnectMode): Promise<SyncResult | null> => {
     if (READ_ONLY) return null;
 
@@ -147,18 +144,20 @@ export function useBooks() {
     const enrichedById = new Map(enriched.map((b) => [b.id, b]));
     const next = merged.books.map((b) => enrichedById.get(b.id) ?? b);
 
-    saveBooks(next);
-    saveEdges(edges);
+    const previous = loadBooks();
+    if (!saveBooks(next) || !saveEdges(edges)) {
+      saveBooks(previous);
+      throw new Error("This browser could not store the library; its storage may be full.");
+    }
     setBooks(next);
     setPrecomputedEdges(edges);
 
-    const pairOf = (e: AnalyzerEdge) => [e.source, e.target].sort().join("|");
-    const committedPairs = new Set(committed.edges.map(pairOf));
+    const committedPairs = new Set(committed.edges.map((e) => pairKeyOf(e.source, e.target)));
     return {
       added: merged.added.length,
       matched: merged.books.length - merged.added.length,
       removed: merged.removed.map((b) => b.title),
-      newConnections: edges.filter((e) => !committedPairs.has(pairOf(e))).length,
+      newConnections: edges.filter((e) => !committedPairs.has(pairKeyOf(e.source, e.target))).length,
       failedLookups: enriched.filter((b) => !b.enriched).length,
     };
   }, []);

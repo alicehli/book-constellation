@@ -7,6 +7,7 @@ import type { ConnectMode } from "@/lib/analyzer";
 interface Props {
   onSync: (mode: ConnectMode) => Promise<SyncResult | null>;
   syncing: boolean;
+  disabled: boolean;
   onSyncingChange: (syncing: boolean) => void;
 }
 
@@ -15,7 +16,7 @@ const MODES: { mode: ConnectMode; label: string }[] = [
   { mode: "all", label: "Rebuild all" },
 ];
 
-export default function SyncControl({ onSync, syncing, onSyncingChange }: Props) {
+export default function SyncControl({ onSync, syncing, disabled, onSyncingChange }: Props) {
   const [mode, setMode] = useState<ConnectMode>("new");
   const [result, setResult] = useState<SyncResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +38,7 @@ export default function SyncControl({ onSync, syncing, onSyncingChange }: Props)
 
   return (
     <div className="mb-6 space-y-3">
-      <fieldset disabled={syncing} className="flex items-center gap-4 text-xs text-white/50">
+      <fieldset disabled={disabled} className="flex items-center gap-4 text-xs text-white/50">
         <legend className="sr-only">Connections</legend>
         <span className="text-white/30">Connections:</span>
         {MODES.map(({ mode: m, label }) => (
@@ -55,7 +56,7 @@ export default function SyncControl({ onSync, syncing, onSyncingChange }: Props)
       </fieldset>
       <button
         onClick={handleSync}
-        disabled={syncing}
+        disabled={disabled}
         className="w-full rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 disabled:cursor-not-allowed px-4 py-2.5 text-sm font-medium transition-colors"
       >
         {syncing ? "Syncing…" : "Sync from alicehli.com"}

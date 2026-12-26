@@ -14,7 +14,8 @@ npm test
 
 Edit mode needs a `.env.local`:
 
-- `ANTHROPIC_API_KEY`: finds the connections between books
+- `ANTHROPIC_API_KEY`: finds the connections between books when you sync
+- `NEXT_PUBLIC_ANALYSIS_MODE=claude` (optional): uses Claude for connections after other imports too, instead of the local text comparison
 - `NEXT_PUBLIC_GOOGLE_BOOKS_API_KEY`: looks up covers, subjects and descriptions
 
 `NEXT_PUBLIC_READ_ONLY=true` turns on the read-only mode the live site uses.

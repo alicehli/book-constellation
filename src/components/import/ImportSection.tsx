@@ -61,30 +61,37 @@ export default function ImportSection() {
     <div className="w-full max-w-lg">
       {step === "input" && (
         <>
-          <SyncControl onSync={syncLibrary} syncing={syncing} onSyncingChange={setSyncing} />
+          <SyncControl
+            onSync={syncLibrary}
+            syncing={syncing}
+            disabled={syncing || searching || isEnriching}
+            onSyncingChange={setSyncing}
+          />
 
-          {/* Tab switcher */}
-          <div className="flex rounded-xl bg-white/[0.04] border border-white/8 p-1 mb-6">
-            {(["csv", "text"] as const).map((t) => (
-              <button
-                key={t}
-                onClick={() => setTab(t)}
-                className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors
-                  ${tab === t
-                    ? "bg-violet-600 text-white"
-                    : "text-white/40 hover:text-white/70"
-                  }`}
-              >
-                {t === "csv" ? "Goodreads CSV" : "Type titles"}
-              </button>
-            ))}
+          <div inert={syncing} className={syncing ? "opacity-40" : undefined}>
+            {/* Tab switcher */}
+            <div className="flex rounded-xl bg-white/[0.04] border border-white/8 p-1 mb-6">
+              {(["csv", "text"] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setTab(t)}
+                  className={`flex-1 rounded-lg py-2 text-sm font-medium transition-colors
+                    ${tab === t
+                      ? "bg-violet-600 text-white"
+                      : "text-white/40 hover:text-white/70"
+                    }`}
+                >
+                  {t === "csv" ? "Goodreads CSV" : "Type titles"}
+                </button>
+              ))}
+            </div>
+
+            {tab === "csv" ? (
+              <CSVDropzone onBooks={handleCSVBooks} />
+            ) : (
+              <TextImport onTitles={handleTextTitles} loading={searching} />
+            )}
           </div>
-
-          {tab === "csv" ? (
-            <CSVDropzone onBooks={handleCSVBooks} />
-          ) : (
-            <TextImport onTitles={handleTextTitles} loading={searching} />
-          )}
 
           {/* Enrichment progress */}
           {isEnriching && progress && (

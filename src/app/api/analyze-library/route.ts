@@ -14,7 +14,6 @@ export interface ClaudeEdge {
 
 const bookList = (books: BookInput[]) => books.map((b) => `${b.title} by ${b.author}`).join("\n");
 
-/** Pairs across the whole library, or only pairs with a new book when `newBooks` is non-empty. Throws when Claude fails. */
 async function callClaude(
   books: BookInput[], newBooks: BookInput[], apiKey: string, retries = 3
 ): Promise<ClaudeEdge[]> {

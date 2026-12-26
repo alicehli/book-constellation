@@ -5,11 +5,14 @@ import { bookKey } from "./normalize";
 const STORAGE_KEY = "bookgraph_library";
 const EDGES_KEY = "bookgraph_edges";
 
-export function saveBooks(books: Book[]): void {
+/** False when the browser refused the write, leaving the old value in place */
+export function saveBooks(books: Book[]): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(books));
+    return true;
   } catch {
     console.warn("localStorage write failed — storage may be full");
+    return false;
   }
 }
 
@@ -23,11 +26,13 @@ export function loadBooks(): Book[] {
   }
 }
 
-export function saveEdges(edges: AnalyzerEdge[]): void {
+export function saveEdges(edges: AnalyzerEdge[]): boolean {
   try {
     localStorage.setItem(EDGES_KEY, JSON.stringify(edges));
+    return true;
   } catch {
     console.warn("localStorage write failed — storage may be full");
+    return false;
   }
 }
 
