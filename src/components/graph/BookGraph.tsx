@@ -6,6 +6,9 @@ import type { ForceGraphMethods } from "react-force-graph-2d";
 import { forceCollide, forceX, forceY } from "d3-force";
 import { Book, GraphData, GraphLink, GraphNode } from "@/lib/types";
 import { nodeRadius } from "@/lib/buildGraph";
+import { createStarfieldPainter } from "@/lib/starfield";
+import { useMotionAllowed } from "@/hooks/useMotionAllowed";
+import { useWindowSize } from "@/hooks/useWindowSize";
 import EdgeTooltip from "./EdgeTooltip";
 
 const ForceGraph2D = dynamic(() => import("react-force-graph-2d"), { ssr: false });
@@ -19,37 +22,18 @@ interface Props {
 }
 
 const DIM_OPACITY = 0.08;
-const IS_TOUCH = typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
+/** Radius in screen pixels that a fingertip can hit */
+const TOUCH_RADIUS_PX = 10;
+
+// Live: `.matches` follows the primary pointer, so a touch laptop keeps its mouse hover
+const mousePointer = typeof window === "undefined" ? null : window.matchMedia("(hover: hover) and (pointer: fine)");
+const hasMouse = () => mousePointer?.matches ?? true;
 
 // Padding so the constellation fills ~65% of the smaller viewport dimension
 function getFitPadding(): number {
   if (typeof window === "undefined") return 100;
   return Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.15);
 }
-
-// Only fit to nodes that have edges — background stars inflate the bounding box
-const connectedFilter = (n: object) => (n as GraphNode).val > 0;
-
-// Decorative background starfield — deterministic, rendered in graph-space so they parallax with pan
-const BG_STARS = (() => {
-  const stars: { x: number; y: number; r: number; baseOpacity: number; phase: number }[] = [];
-  let seed = 42;
-  const rand = () => {
-    seed = (Math.imul(1664525, seed) + 1013904223) | 0;
-    return (seed >>> 0) / 0xffffffff;
-  };
-  for (let i = 0; i < 1400; i++) {
-    const bright = rand() < 0.05;
-    stars.push({
-      x: (rand() - 0.5) * 5000,
-      y: (rand() - 0.5) * 5000,
-      r: bright ? 1.2 + rand() * 0.8 : 0.3 + rand() * 0.7,
-      baseOpacity: bright ? 0.35 + rand() * 0.3 : 0.06 + rand() * 0.14,
-      phase: rand() * Math.PI * 2,
-    });
-  }
-  return stars;
-})();
 
 function traceStar(ctx: CanvasRenderingContext2D, x: number, y: number, outerR: number) {
   const innerR = outerR * 0.42;
@@ -123,11 +107,20 @@ const DEFAULT_LINK_COLOR_DIM = `rgba(148,163,184,${DIM_OPACITY})`;
 export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick, onBackgroundClick }: Props) {
   const fgRef = useRef<ForceGraphMethods | undefined>(undefined);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const [edgeTooltip, setEdgeTooltip] = useState<{ link: GraphLink; x: number; y: number } | null>(null);
+  const [edgeTooltip, setEdgeTooltip] = useState<{ link: GraphLink; x: number; y: number; focusedNodeId: string | null } | null>(null);
   const wasFocusedRef = useRef(false);
   const hasInitialFitRef = useRef(false);
   const [introOpaque, setIntroOpaque] = useState(true);
   const [minZoomLevel, setMinZoomLevel] = useState(0.01);
+  const [paintStarfield] = useState(createStarfieldPainter);
+  const motionAllowed = useMotionAllowed();
+  const { width, height } = useWindowSize();
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setEdgeTooltip(null); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   // Reset the pointer cursor if the graph unmounts mid-hover
   useEffect(() => () => { document.body.style.cursor = "default"; }, []);
@@ -141,6 +134,12 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     }
     return ids;
   }, [data.links]);
+
+  const fitAll = useCallback((durationMs: number) => {
+    // Unconnected stars drift far out and would shrink the constellation, so they count only when alone
+    const inFit = (n: object) => allConnectedIds.size === 0 || allConnectedIds.has((n as GraphNode).id);
+    fgRef.current?.zoomToFit(durationMs, getFitPadding(), inFit);
+  }, [allConnectedIds]);
 
   // Connected components (for nebula glows) via union-find
   const clusterGroups = useMemo(() => {
@@ -205,11 +204,11 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     fg.d3ReheatSimulation();
   }, [data.nodes.length]);
 
-  // Pan + zoom to focused node; zoom back out when deselected (desktop only)
+  // Pan + zoom to focused node; zoom back out when deselected (mouse only)
   useEffect(() => {
     if (!fgRef.current) return;
     if (!focusedNodeId) {
-      if (wasFocusedRef.current && !IS_TOUCH) fgRef.current.zoomToFit(600, getFitPadding(), connectedFilter);
+      if (wasFocusedRef.current && hasMouse()) fitAll(600);
       wasFocusedRef.current = false;
       return;
     }
@@ -218,41 +217,34 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     wasFocusedRef.current = true;
     fgRef.current.centerAt(node.x, node.y, 600);
     fgRef.current.zoom(4, 600);
-  }, [focusedNodeId, data.nodes]);
+  }, [focusedNodeId, data.nodes, fitAll]);
 
   const handleEngineStop = useCallback(() => {
     // The engine also "stops" on the empty graph shown while analysis runs; wait for real nodes
     if (hasInitialFitRef.current || data.nodes.length === 0) return;
     hasInitialFitRef.current = true;
 
-    // Compute fit at target padding, step back to 80%, then drift in
-    const pad = getFitPadding();
-    fgRef.current?.zoomToFit(0, pad, connectedFilter);
+    fitAll(0);
+    if (!motionAllowed) {
+      setIntroOpaque(false);
+      setMinZoomLevel(0.08);
+      return;
+    }
+
+    // Step back to 80% of the fit, then drift in
     const fitted = fgRef.current?.zoom() ?? 1;
     fgRef.current?.zoom(fitted * 0.8, 0);
 
     requestAnimationFrame(() => {
-      fgRef.current?.zoomToFit(1500, pad, connectedFilter);
+      fitAll(1500);
       setIntroOpaque(false);
       setTimeout(() => setMinZoomLevel(0.08), 1700);
     });
-  }, [data.nodes.length]);
+  }, [data.nodes.length, fitAll, motionAllowed]);
 
   // Decorative starfield + nebula glows — drawn before nodes/links
   const onRenderFramePre = useCallback((ctx: CanvasRenderingContext2D) => {
-    // Background starfield (graph-space parallax)
-    const t = Date.now() / 3500;
-    ctx.save();
-    for (let i = 0; i < BG_STARS.length; i++) {
-      const { x, y, r, baseOpacity, phase } = BG_STARS[i];
-      const twinkle = (Math.sin(t + phase) + 1) / 2;
-      ctx.globalAlpha = baseOpacity * (0.6 + 0.4 * twinkle);
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, 2 * Math.PI);
-      ctx.fillStyle = "#c8d8f0";
-      ctx.fill();
-    }
-    ctx.restore();
+    paintStarfield(ctx);
 
     // Nebula glows
     ctx.save();
@@ -283,7 +275,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
       ctx.fill();
     }
     ctx.restore();
-  }, [clusterGroups, nodeMap]);
+  }, [clusterGroups, nodeMap, paintStarfield]);
 
   const nodeCanvasObject = useCallback(
     (node: object, ctx: CanvasRenderingContext2D, globalScale: number) => {
@@ -314,7 +306,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
 
       // Twinkle: connected nodes breathe between 0.85–1.0 opacity, each at its own pace
       if (!isDimmed) {
-        const t = (Math.sin(Date.now() / 3500 + nodePhase(n.id)) + 1) / 2;
+        const t = motionAllowed ? (Math.sin(Date.now() / 3500 + nodePhase(n.id)) + 1) / 2 : 1;
         ctx.globalAlpha = 0.85 + 0.15 * t;
       }
 
@@ -378,7 +370,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
 
       ctx.globalAlpha = 1;
     },
-    [activeId, focusedNodeId, hoveredNodeId, showLabels, allConnectedIds, connectedIds]
+    [activeId, focusedNodeId, hoveredNodeId, showLabels, allConnectedIds, connectedIds, motionAllowed]
   );
 
   const linkColor = useCallback(
@@ -393,30 +385,50 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     [activeId]
   );
 
-  const handleNodeClick = useCallback(
-    (node: object) => {
-      onBookClick((node as GraphNode).book);
-      setEdgeTooltip(null);
-    },
-    [onBookClick]
-  );
+  // The canvas hit-tests single pixels, too fine for a fingertip, so a tap goes to the nearest star in reach
+  const tappedNode = useCallback((event: MouseEvent): GraphNode | undefined => {
+    const fg = fgRef.current;
+    if (!fg || hasMouse()) return undefined;
+    const { left, top } = (event.target as Element).getBoundingClientRect();
+    const { x, y } = fg.screen2GraphCoords(event.clientX - left, event.clientY - top);
+    const reach = TOUCH_RADIUS_PX / fg.zoom();
+    let nearest: GraphNode | undefined;
+    let nearestDistance = Infinity;
+    for (const node of data.nodes) {
+      const distance = Math.hypot((node.x ?? Infinity) - x, (node.y ?? Infinity) - y);
+      if (distance < nearestDistance && distance <= Math.max(reach, nodeRadius(node.val, node.book.rating))) {
+        nearest = node;
+        nearestDistance = distance;
+      }
+    }
+    return nearest;
+  }, [data.nodes]);
+
+  const handleNodeClick = useCallback((node: object, event: MouseEvent) => {
+    onBookClick((tappedNode(event) ?? (node as GraphNode)).book);
+    setEdgeTooltip(null);
+  }, [onBookClick, tappedNode]);
 
   const handleNodeHover = useCallback((node: object | null) => {
     // On touch, a tap fires hover with no matching "leave", so the highlight would stick
     // and override the focused node — rely on click/focus alone there
-    if (IS_TOUCH) return;
+    if (!hasMouse()) return;
     setHoveredNodeId(node ? (node as GraphNode).id : null);
     document.body.style.cursor = node ? "pointer" : "default";
   }, []);
 
   const handleLinkClick = useCallback((link: object, event: MouseEvent) => {
-    setEdgeTooltip({ link: link as GraphLink, x: event.clientX, y: event.clientY });
-  }, []);
+    const node = tappedNode(event);
+    if (node) handleNodeClick(node, event);
+    else setEdgeTooltip({ link: link as GraphLink, x: event.clientX, y: event.clientY, focusedNodeId: focusedNodeId ?? null });
+  }, [focusedNodeId, tappedNode, handleNodeClick]);
 
-  const handleBgClick = useCallback(() => {
+  const handleBgClick = useCallback((event: MouseEvent) => {
+    const node = tappedNode(event);
+    if (node) return handleNodeClick(node, event);
     setEdgeTooltip(null);
     onBackgroundClick();
-  }, [onBackgroundClick]);
+  }, [onBackgroundClick, tappedNode, handleNodeClick]);
 
   const lastAutoFitRef = useRef(0);
   const handleZoomEnd = useCallback(({ k }: { k: number; x: number; y: number }) => {
@@ -425,19 +437,17 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     if (!hasInitialFitRef.current || k > minZoomLevel + 0.01) return;
     if (Date.now() - lastAutoFitRef.current < 1000) return;
     lastAutoFitRef.current = Date.now();
-    fgRef.current?.zoomToFit(600, getFitPadding(), connectedFilter);
-  }, [minZoomLevel]);
+    fitAll(600);
+  }, [minZoomLevel, fitAll]);
 
-  // Give every node a minimum hit area so unconnected (to-read) nodes are clickable.
-  // react-force-graph derives the default hit radius from nodeVal — val=0 → radius=0.
+  // react-force-graph derives the default hit radius from nodeVal, which is 0 for unconnected books
   const nodePointerAreaPaint = useCallback(
     (node: object, color: string, ctx: CanvasRenderingContext2D) => {
       const n = node as GraphNode;
       const x = n.x ?? 0;
       const y = n.y ?? 0;
-      const r = allConnectedIds.has(n.id)
-        ? nodeRadius(n.val, n.book.rating)
-        : Math.max(starProps(n.id).r, 8);
+      const drawnRadius = allConnectedIds.has(n.id) ? nodeRadius(n.val, n.book.rating) : starProps(n.id).r;
+      const r = Math.max(drawnRadius, 8);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, 2 * Math.PI);
       ctx.fillStyle = color;
@@ -446,9 +456,8 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     [allConnectedIds]
   );
 
-  const handleZoomToFit = useCallback(() => {
-    fgRef.current?.zoomToFit(600, getFitPadding(), connectedFilter);
-  }, []);
+  // Focusing another book leaves the tooltip pointing at nothing
+  const openTooltip = edgeTooltip?.focusedNodeId === (focusedNodeId ?? null) ? edgeTooltip : null;
 
   return (
     <div className="relative w-full h-full">
@@ -459,56 +468,62 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
           zIndex: 5,
           background: "#0a0a14",
           opacity: introOpaque ? 1 : 0,
-          transition: introOpaque ? "none" : "opacity 1.5s ease-out",
+          transition: introOpaque || !motionAllowed ? "none" : "opacity 1.5s ease-out",
         }}
       />
-      <ForceGraph2D
-        ref={fgRef}
-        graphData={data}
-        nodeId="id"
-        nodeVal="val"
-        nodeColor="color"
-        nodeCanvasObject={nodeCanvasObject}
-        nodeCanvasObjectMode={() => "replace"}
-        nodePointerAreaPaint={nodePointerAreaPaint}
-        linkColor={linkColor}
-        linkWidth={(link) => Math.sqrt((link as GraphLink).weight) * 1.2 + 1.0}
-        linkCurvature={(link) => {
-          const l = link as GraphLink;
-          const src = typeof l.source === "object" ? l.source as GraphNode : null;
-          const tgt = typeof l.target === "object" ? l.target as GraphNode : null;
-          if (!src || !tgt || src.x == null || src.y == null || tgt.x == null || tgt.y == null) return 0;
-          const dist = Math.hypot(tgt.x - src.x, tgt.y - src.y);
-          return Math.min(0.12, dist / 1200);
-        }}
-        backgroundColor="transparent"
-        onRenderFramePre={onRenderFramePre}
-        onEngineTick={handleEngineTick}
-        onEngineStop={handleEngineStop}
-        autoPauseRedraw={false} // keep redrawing after layout settles so stars keep twinkling
-        onZoomEnd={handleZoomEnd}
-        onNodeClick={handleNodeClick}
-        onNodeHover={handleNodeHover}
-        onLinkClick={handleLinkClick}
-        onBackgroundClick={handleBgClick}
-        minZoom={minZoomLevel}
-        maxZoom={12}
-        cooldownTicks={120}
-        d3AlphaDecay={0.015}
-        d3VelocityDecay={0.3}
-      />
+      <div role="img" aria-label={`Galaxy of ${data.nodes.length} books`}>
+        <ForceGraph2D
+          ref={fgRef}
+          graphData={data}
+          width={width}
+          height={height}
+          nodeId="id"
+          nodeVal="val"
+          nodeColor="color"
+          nodeCanvasObject={nodeCanvasObject}
+          nodeCanvasObjectMode={() => "replace"}
+          nodePointerAreaPaint={nodePointerAreaPaint}
+          linkColor={linkColor}
+          linkWidth={(link) => Math.sqrt((link as GraphLink).weight) * 1.2 + 1.0}
+          linkCurvature={(link) => {
+            const l = link as GraphLink;
+            const src = typeof l.source === "object" ? l.source as GraphNode : null;
+            const tgt = typeof l.target === "object" ? l.target as GraphNode : null;
+            if (!src || !tgt || src.x == null || src.y == null || tgt.x == null || tgt.y == null) return 0;
+            const dist = Math.hypot(tgt.x - src.x, tgt.y - src.y);
+            return Math.min(0.12, dist / 1200);
+          }}
+          backgroundColor="transparent"
+          onRenderFramePre={onRenderFramePre}
+          onEngineTick={handleEngineTick}
+          onEngineStop={handleEngineStop}
+          autoPauseRedraw={!motionAllowed} // twinkling needs a redraw every frame, even once the layout settles
+          linkHoverPrecision={1} // extra width of a line's hit area; wider ones swallow taps meant for stars
+          onZoom={() => setEdgeTooltip(null)}
+          onZoomEnd={handleZoomEnd}
+          onNodeClick={handleNodeClick}
+          onNodeHover={handleNodeHover}
+          onLinkClick={handleLinkClick}
+          onBackgroundClick={handleBgClick}
+          minZoom={minZoomLevel}
+          maxZoom={12}
+          cooldownTicks={120}
+          d3AlphaDecay={0.015}
+          d3VelocityDecay={0.3}
+        />
+      </div>
       <EdgeTooltip
-        link={edgeTooltip?.link ?? null}
-        x={edgeTooltip?.x ?? 0}
-        y={edgeTooltip?.y ?? 0}
+        link={openTooltip?.link ?? null}
+        x={openTooltip?.x ?? 0}
+        y={openTooltip?.y ?? 0}
       />
 
       {/* Zoom-to-fit button — bottom-left, touch-friendly */}
       <button
-        onClick={handleZoomToFit}
+        onClick={() => fitAll(600)}
         title="Fit all"
         aria-label="Zoom to fit"
-        className="absolute bottom-5 left-4 z-20 w-10 h-10 flex items-center justify-center rounded-xl bg-white/[0.06] border border-white/10 text-white/35 hover:text-white/70 hover:border-white/20 active:bg-white/10 transition-colors touch-manipulation"
+        className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-[calc(1rem+env(safe-area-inset-left))] z-20 w-10 h-10 flex items-center justify-center rounded-xl bg-white/[0.06] border border-white/10 text-white/35 hover:text-white/70 hover:border-white/20 active:bg-white/10 transition-colors touch-manipulation"
       >
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 9V3h6M3 3l6 6M21 9V3h-6M21 3l-6 6M3 15v6h6M3 21l6-6M21 15v6h-6M21 21l-6-6" />

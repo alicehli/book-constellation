@@ -13,3 +13,10 @@ export function formatDateRead(raw: string): string {
 export function formatTheme(theme: string): string {
   return theme.replace(/[-_]+/g, " ").trim();
 }
+
+/** How many full, half and empty stars draw a 0–5 rating */
+export function starParts(rating: number): { full: number; half: number; empty: number } {
+  const full = Math.floor(rating);
+  const half = rating % 1 > 0 ? 1 : 0;
+  return { full, half, empty: 5 - full - half };
+}

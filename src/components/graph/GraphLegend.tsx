@@ -60,7 +60,7 @@ export default function GraphLegend() {
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="absolute bottom-5 right-5 z-20 flex flex-col items-end gap-2">
+    <div className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] right-[calc(1.25rem+env(safe-area-inset-right))] z-20 flex flex-col items-end gap-2">
       {open && (
         <div className="rounded-xl bg-[#0d0d22]/95 backdrop-blur border border-white/8 p-5 shadow-2xl w-64 space-y-5">
           {/* Shapes */}
@@ -109,6 +109,7 @@ export default function GraphLegend() {
 
       <button
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         className={`px-3 py-1.5 rounded-lg border text-xs font-medium transition-colors ${
           open
             ? "bg-violet-900/40 border-violet-500/40 text-violet-300"

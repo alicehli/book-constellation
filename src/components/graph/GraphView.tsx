@@ -30,13 +30,13 @@ const HUD_BUTTON =
 
 export default function GraphView() {
   const router = useRouter();
-  const { books, precomputedEdges, clearLibrary, hydrated, readOnly } = useBooks();
+  const { books, precomputedEdges, clearLibrary, hydrated, readOnly, loadError, retry } = useBooks();
 
   const [selectedBook, setSelectedBook] = useState<Book | null>(null);
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
   const [showLabels, setShowLabels] = useState(false);
 
-  const { graphData, analyzing, edges } = useGraph(books, precomputedEdges);
+  const { graphData, analyzing, edges, error: analysisError, retry: retryAnalysis } = useGraph(books, precomputedEdges);
 
   // De-duplicated books actually on the graph (search shouldn't list duplicates)
   const graphBooks = useMemo(() => graphData.nodes.map((n) => n.book), [graphData.nodes]);
@@ -97,6 +97,17 @@ export default function GraphView() {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-[#070714] flex items-center justify-center">
+        <div role="alert" className="text-center space-y-4">
+          <p className="text-white/40 text-sm">Couldn&apos;t load the library</p>
+          <button onClick={retry} className={HUD_BUTTON}>Retry</button>
+        </div>
+      </div>
+    );
+  }
+
   if (books.length === 0) {
     return (
       <div className="min-h-screen bg-[#070714] flex items-center justify-center">
@@ -117,7 +128,7 @@ export default function GraphView() {
 
   return (
     <div
-      className="relative w-full h-screen overflow-hidden"
+      className="relative w-full h-dvh overflow-hidden"
       style={{ background: "radial-gradient(ellipse 150% 150% at 50% 50%, #141428 0%, #0d0d1e 45%, #0a0a14 100%)" }}
     >
       {/* Milky way — diagonal band of very faint nebular haze */}
@@ -153,6 +164,15 @@ export default function GraphView() {
           <div className="rounded-xl bg-[#0d0d22]/90 backdrop-blur border border-white/8 px-5 py-3 flex items-center gap-3 shadow-xl">
             <div className="w-3 h-3 rounded-full bg-violet-500 animate-pulse" />
             <span className="text-xs text-white/50">Computing connections…</span>
+          </div>
+        </div>
+      )}
+
+      {analysisError && (
+        <div className="absolute inset-0 z-25 flex items-center justify-center pointer-events-none">
+          <div role="alert" className="pointer-events-auto rounded-xl bg-[#0d0d22]/90 backdrop-blur border border-white/8 px-5 py-3 flex items-center gap-3 shadow-xl">
+            <span className="text-xs text-white/50">Couldn&apos;t compute connections: {analysisError}</span>
+            <button onClick={retryAnalysis} className={HUD_BUTTON}>Retry</button>
           </div>
         </div>
       )}
@@ -218,7 +238,7 @@ export default function GraphView() {
       <GraphLegend />
 
       {/* No connections hint */}
-      {graphData.links.length === 0 && graphData.nodes.length > 0 && !analyzing && (
+      {graphData.links.length === 0 && graphData.nodes.length > 0 && !analyzing && !analysisError && (
         <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 text-xs text-white/25 text-center">
           No connections yet — books need shared genres to link.
         </div>

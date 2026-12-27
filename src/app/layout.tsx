@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -15,6 +15,11 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Book Constellation",
   description: "Visualize your book library as an interactive constellation",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#070714",
+  viewportFit: "cover", // without it iOS reports every safe-area inset as 0
 };
 
 export default function RootLayout({

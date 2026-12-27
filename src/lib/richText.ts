@@ -1,6 +1,6 @@
 /**
  * Minimal parser for the HTML subset found in Goodreads reviews and Google Books
- * descriptions (<br>, <p>, <blockquote>, <i>/<em>, <b>/<strong>). Produces plain
+ * descriptions (<br>, <p>, <blockquote>, <ul>/<ol>/<li>, <i>/<em>, <b>/<strong>). Produces plain
  * data so it can be rendered as React elements without dangerouslySetInnerHTML.
  */
 
@@ -11,7 +11,7 @@ export interface Span {
 }
 
 export interface Block {
-  kind: "paragraph" | "quote";
+  kind: "paragraph" | "quote" | "item";
   spans: Span[];
 }
 
@@ -71,6 +71,15 @@ export function parseRichText(html: string): Block[] {
       case "blockquote":
         flush();
         kind = closing ? "paragraph" : "quote";
+        break;
+      case "ul":
+      case "ol":
+        flush();
+        kind = "paragraph"; // also ends an <li> left unclosed
+        break;
+      case "li":
+        flush();
+        kind = closing ? "paragraph" : "item";
         break;
       case "i":
       case "em":

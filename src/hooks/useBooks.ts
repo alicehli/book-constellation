@@ -38,19 +38,37 @@ export function useBooks() {
   const booksRef = useRef<Book[]>([]);
   useEffect(() => { booksRef.current = books; }, [books]);
 
-  // Load on mount: static JSON in read-only mode, localStorage otherwise
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+
+  // Read-only mode shows the committed library
   useEffect(() => {
-    if (READ_ONLY) {
-      fetch("/alice-library.json")
-        .then((r) => r.json())
-        .then((data: { books: Book[]; edges: AnalyzerEdge[] }) => {
-          setBooks(data.books ?? []);
-          setPrecomputedEdges(data.edges ?? []);
-        })
-        .catch((err) => console.warn("Failed to load library:", err))
-        .finally(() => setHydrated(true));
-      return;
-    }
+    if (!READ_ONLY) return;
+    fetch("/alice-library.json")
+      .then((r) => {
+        if (!r.ok) throw new Error(`status ${r.status}`);
+        return r.json();
+      })
+      .then((data: { books: Book[]; edges: AnalyzerEdge[] }) => {
+        setBooks(data.books);
+        setPrecomputedEdges(data.edges);
+      })
+      .catch((err) => {
+        console.warn("Failed to load library:", err);
+        setLoadError(true);
+      })
+      .finally(() => setHydrated(true));
+  }, [loadAttempt]);
+
+  const retry = useCallback(() => {
+    setLoadError(false);
+    setHydrated(false);
+    setLoadAttempt((n) => n + 1);
+  }, []);
+
+  // Edit mode shows the library saved in this browser
+  useEffect(() => {
+    if (READ_ONLY) return;
 
     const stored = loadBooks();
     const storedEdges = loadEdges();
@@ -178,5 +196,5 @@ export function useBooks() {
     clearClaudeEdgeCache();
   }, []);
 
-  return { books, precomputedEdges, addBooks, syncLibrary, clearLibrary, progress, hydrated, readOnly: READ_ONLY };
+  return { books, loadError, retry, precomputedEdges, addBooks, syncLibrary, clearLibrary, progress, hydrated, readOnly: READ_ONLY };
 }

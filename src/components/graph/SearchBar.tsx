@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Book } from "@/lib/types";
 
+const LISTBOX_ID = "book-search-results";
+const optionId = (index: number) => `${LISTBOX_ID}-${index}`;
+
 interface Props {
   books: Book[];
   onSelect: (book: Book) => void;
@@ -11,6 +14,7 @@ interface Props {
 export default function SearchBar({ books, onSelect }: Props) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -24,6 +28,8 @@ export default function SearchBar({ books, onSelect }: Props) {
         )
         .slice(0, 8)
     : [];
+
+  const showResults = open && results.length > 0;
 
   // Close on outside click
   useEffect(() => {
@@ -44,7 +50,15 @@ export default function SearchBar({ books, onSelect }: Props) {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && results[0]) handleSelect(results[0]);
+    if (e.key === "Enter" && results[activeIndex]) {
+      e.preventDefault(); // selecting focuses the sidebar's close button, which this key press would then click
+      handleSelect(results[activeIndex]);
+    }
+    if (showResults && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault(); // the arrows would also move the text cursor
+      const step = e.key === "ArrowDown" ? 1 : results.length - 1;
+      setActiveIndex((i) => (i + step) % results.length);
+    }
     if (e.key === "Escape") {
       setQuery("");
       setOpen(false);
@@ -64,10 +78,15 @@ export default function SearchBar({ books, onSelect }: Props) {
         <input
           ref={inputRef}
           value={query}
-          onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
+          onChange={(e) => { setQuery(e.target.value); setActiveIndex(0); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={handleKeyDown}
+          role="combobox"
           aria-label="Search books"
+          aria-autocomplete="list"
+          aria-expanded={showResults}
+          aria-controls={LISTBOX_ID}
+          aria-activedescendant={showResults ? optionId(activeIndex) : undefined}
           placeholder="Search books…"
           className="bg-transparent text-xs text-white/80 placeholder:text-white/25 outline-none w-32 focus:w-44 transition-all duration-200"
         />
@@ -82,13 +101,19 @@ export default function SearchBar({ books, onSelect }: Props) {
         )}
       </div>
 
-      {open && results.length > 0 && (
-        <div className="absolute top-full mt-2 left-0 w-72 rounded-xl bg-[#0d0d22]/95 backdrop-blur border border-white/10 shadow-2xl overflow-hidden z-50">
-          {results.map((book) => (
+      {showResults && (
+        <div id={LISTBOX_ID} role="listbox" aria-label="Books" className="absolute top-full mt-2 left-0 w-72 rounded-xl bg-[#0d0d22]/95 backdrop-blur border border-white/10 shadow-2xl overflow-hidden z-50">
+          {results.map((book, i) => (
             <button
               key={book.id}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === activeIndex}
+              tabIndex={-1}
+              onMouseEnter={() => setActiveIndex(i)}
               onClick={() => handleSelect(book)}
-              className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-white/[0.06] transition-colors text-left border-b border-white/5 last:border-0"
+              className={`w-full flex items-center gap-3 px-3 py-2.5 transition-colors text-left border-b border-white/5 last:border-0
+                ${i === activeIndex ? "bg-white/[0.06]" : ""}`}
             >
               {book.coverUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element

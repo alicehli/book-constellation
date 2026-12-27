@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Book } from "@/lib/types";
 import { blocksToText, parseRichText, type Block } from "@/lib/richText";
-import { formatDateRead, formatTheme } from "@/lib/format";
+import { formatDateRead, formatTheme, starParts } from "@/lib/format";
 import RichText from "./RichText";
 
 export interface SimilarBook {
@@ -26,13 +26,23 @@ const STATUS_LABELS: Record<string, string> = {
   "currently-reading": "Currently reading",
 };
 
+const TITLE_ID = "book-sidebar-title";
+
 /** Text longer than this is collapsed behind "Read more" */
 const COLLAPSE_CHARS = 600;
 
 function Stars({ rating }: { rating: number }) {
+  const { full, half, empty } = starParts(rating);
   return (
-    <span className="text-amber-400 text-sm" aria-label={`${rating} out of 5 stars`}>
-      {"★".repeat(rating)}{"☆".repeat(5 - rating)}
+    <span className="text-amber-400 text-sm" role="img" aria-label={`${rating} out of 5 stars`}>
+      {"★".repeat(full)}
+      {/* No system font has a half star, so a filled one is clipped over an empty one */}
+      {half > 0 && (
+        <span className="relative inline-block">
+          ☆<span className="absolute inset-y-0 left-0 w-1/2 overflow-hidden">★</span>
+        </span>
+      )}
+      {"☆".repeat(empty)}
     </span>
   );
 }
@@ -88,7 +98,7 @@ function BookDetails({ book, connections, onBookClick }: Omit<Props, "book" | "o
       )}
 
       <div className="text-center">
-        <h2 className="text-base font-semibold text-white/90 leading-snug">{book.title}</h2>
+        <h2 id={TITLE_ID} className="text-base font-semibold text-white/90 leading-snug">{book.title}</h2>
         <p className="text-sm text-white/45 mt-0.5">{book.author}</p>
       </div>
 
@@ -188,8 +198,17 @@ function BookDetails({ book, connections, onBookClick }: Omit<Props, "book" | "o
 }
 
 export default function BookSidebar({ book, connections, onClose, onBookClick }: Props) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const isOpen = book !== null;
+  useEffect(() => {
+    // preventScroll: the panel is still off-screen, and scrolling to it would shift the page
+    if (isOpen) closeRef.current?.focus({ preventScroll: true });
+  }, [isOpen]);
+
   return (
     <aside
+      role="dialog"
+      aria-labelledby={TITLE_ID}
       aria-hidden={!book}
       className={`fixed top-0 right-0 h-full w-full sm:w-80 bg-[#0d0d22]/95 backdrop-blur-md border-l border-white/8
         flex flex-col z-30 transition-transform duration-300 ease-out
@@ -200,9 +219,10 @@ export default function BookSidebar({ book, connections, onClose, onBookClick }:
           <div className="flex items-center justify-between px-5 py-4 border-b border-white/8">
             <span className="text-xs text-white/30 font-medium uppercase tracking-wider">Details</span>
             <button
+              ref={closeRef}
               onClick={onClose}
               aria-label="Close details"
-              className="text-white/30 hover:text-white/70 transition-colors text-lg leading-none"
+              className="text-white/30 hover:text-white/70 transition-colors text-lg leading-none rounded outline-offset-4 focus-visible:outline-1 focus-visible:outline-white/40"
             >
               ✕
             </button>

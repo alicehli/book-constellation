@@ -10,7 +10,7 @@ interface Props {
 }
 
 export default function EdgeTooltip({ link, x, y }: Props) {
-  if (!link) return null;
+  if (!link || link.sharedSubjects.length === 0) return null;
 
   return (
     <div
