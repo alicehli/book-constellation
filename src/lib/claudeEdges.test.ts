@@ -27,6 +27,12 @@ describe("resolveClaudeEdges", () => {
     expect(pairs(edges)).toEqual([...pairs(kept), "alpha-foxtrot"]);
   });
 
+  it("never matches one non-Latin title to another", () => {
+    const shelf = [{ id: "huozhe", title: "活着", author: "Yu Hua" }, ...books];
+    expect(pairs(resolveClaudeEdges([pair("三体", "Alpha")], shelf))).toEqual([]);
+    expect(pairs(resolveClaudeEdges([pair("活着 by Yu Hua", "Alpha")], shelf))).toEqual(["huozhe-alpha"]);
+  });
+
   describe("with titles that are easy to confuse", () => {
     const shelf = [
       { id: "poverty", title: "Poverty, by America", author: "Matthew Desmond" },

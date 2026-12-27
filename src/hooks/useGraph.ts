@@ -55,5 +55,5 @@ export function useGraph(
   if (books.length === 0) return { graphData: EMPTY.graphData, analyzing: false, edges: [], error: null, retry };
   if (precomputedGraph) return { graphData: precomputedGraph, analyzing: false, edges: precomputedEdges!, error: null, retry };
   // Keep showing the previous graph while a re-analysis is in flight
-  return { graphData: state.graphData, analyzing: state.source !== books, edges: state.edges, error: state.error, retry };
+  return { graphData: state.graphData, analyzing: state.source !== books, edges: state.edges, error: state.source === books ? state.error : null, retry };
 }

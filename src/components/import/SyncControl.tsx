@@ -72,7 +72,8 @@ export default function SyncControl({ onSync, syncing, disabled, onSyncingChange
           </p>
           {result.cutOff !== undefined && (
             <p className="text-amber-300/80">
-              Claude&apos;s answer was cut off: {result.cutOff} connections kept. Sync again to fill in the rest.
+              Claude&apos;s answer was cut off: {result.cutOff} connections kept. Export and
+              commit them, then sync with New books only to fill in the rest.
             </p>
           )}
           {result.removed.length > 0 && (

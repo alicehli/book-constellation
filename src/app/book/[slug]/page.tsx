@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function BookPage({ params }: Props) {
-  const { slug } = await params;
-  return <GraphView initialSlug={slug} />;
+// GraphView reads the slug from the URL
+export default function BookPage() {
+  return <GraphView />;
 }

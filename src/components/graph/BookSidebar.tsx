@@ -236,7 +236,8 @@ export default function BookSidebar({ book, connections, shareUrl, onClose, onBo
       role="dialog"
       aria-labelledby={TITLE_ID}
       aria-hidden={!book}
-      className={`fixed top-0 right-0 h-full w-full sm:w-80 bg-[#0d0d22]/95 backdrop-blur-md border-l border-white/8
+      className={`fixed top-0 right-0 h-full w-full sm:w-[calc(20rem+env(safe-area-inset-right))]
+        pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] bg-[#0d0d22]/95 backdrop-blur-md border-l border-white/8
         flex flex-col z-30 transition-transform duration-300 ease-out
         ${book ? "translate-x-0" : "translate-x-full"}`}
     >

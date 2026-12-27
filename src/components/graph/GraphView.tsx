@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import BookGraph from "./BookGraph";
 import BookSidebar, { type SimilarBook } from "./BookSidebar";
@@ -8,6 +8,7 @@ import GraphLegend from "./GraphLegend";
 import SearchBar from "./SearchBar";
 import Timeline from "./Timeline";
 import { useBooks } from "@/hooks/useBooks";
+import { useGalaxyPath } from "@/hooks/useGalaxyPath";
 import { useGraph } from "@/hooks/useGraph";
 import { useTimeline } from "@/hooks/useTimeline";
 import type { AnalyzerEdge } from "@/lib/analyzer";
@@ -38,16 +39,19 @@ function wasIntroSeen(): boolean {
 }
 
 interface Props {
-  /** Read book to open with, from its page's URL */
-  initialSlug?: string;
+  /** Whether opening a book moves the live site to that book's page */
+  syncUrl?: boolean;
 }
 
-export default function GraphView({ initialSlug }: Props) {
+export default function GraphView({ syncUrl = true }: Props) {
   const router = useRouter();
   const { books, precomputedEdges, clearLibrary, hydrated, readOnly, loadError, retry } = useBooks();
+  const urlFollowsBook = readOnly && syncUrl; // edit mode shows a library the book pages do not know
 
-  /** undefined until the visitor or the Back button selects something, while the URL's book shows */
-  const [selection, setSelection] = useState<Book | null | undefined>(undefined);
+  // The live site's URL decides which read book is open, so Back, reloads and shared links need no copy
+  // of it here. This holds a book the URL cannot name, and the path it was opened on: leaving that path drops it.
+  const { path: pathname, push: pushPath } = useGalaxyPath(urlFollowsBook);
+  const [unlinked, setUnlinked] = useState<{ book: Book; pathname: string } | null>(null);
   // Read during server rendering too, but shown only once the library has loaded in the browser
   const [introSeen, setIntroSeen] = useState(() => typeof window !== "undefined" && wasIntroSeen());
   const [showLabels, setShowLabels] = useState(false);
@@ -57,15 +61,16 @@ export default function GraphView({ initialSlug }: Props) {
   // De-duplicated books actually on the graph (search shouldn't list duplicates)
   const graphBooks = useMemo(() => graphData.nodes.map((n) => n.book), [graphData.nodes]);
 
-  const { frame: timelineFrame, play: playTimeline, stop: stopTimeline } = useTimeline(graphBooks);
+  const { frame, play: playTimeline, stop: stopTimeline } = useTimeline(graphBooks);
 
   const slugs = useMemo(() => bookSlugs(graphBooks), [graphBooks]);
-  const bookAt = useCallback(
-    (slug: string | undefined) => graphBooks.find((b) => slug !== undefined && slugs.get(b.id) === slug) ?? null,
-    [graphBooks, slugs]
-  );
-  const selectedBook = selection === undefined ? bookAt(initialSlug) : selection;
+  const linkedBook = useMemo(() => {
+    const slug = urlFollowsBook ? pathname.match(/^\/book\/([^/]+)/)?.[1] : undefined;
+    return graphBooks.find((b) => slug !== undefined && slugs.get(b.id) === slug) ?? null;
+  }, [urlFollowsBook, pathname, graphBooks, slugs]);
+  const selectedBook = unlinked?.pathname === pathname ? unlinked.book : linkedBook;
   const focusedNodeId = selectedBook?.id ?? null;
+  const timelineFrame = selectedBook ? null : frame; // Back can open a book while the timeline plays
   const selectedSlug = selectedBook ? slugs.get(selectedBook.id) : undefined;
 
   const connections = useMemo((): SimilarBook[] => {
@@ -87,22 +92,25 @@ export default function GraphView({ initialSlug }: Props) {
       .sort((a, b) => b.weight - a.weight || b.themes.length - a.themes.length);
   }, [selectedBook, graphData]);
 
-  /** Every selection goes through here, so the URL, tab title and sidebar stay together */
+  useEffect(() => {
+    if (!urlFollowsBook || graphBooks.length === 0) return; // until the library loads, the page's own title stands
+    document.title = linkedBook ? bookPageTitle(shortTitle(linkedBook.title)) : SITE_TITLE;
+  }, [urlFollowsBook, graphBooks, linkedBook]);
+
+  /** Every selection goes through here */
   const select = useCallback((book: Book | null) => {
     stopTimeline(); // the book may not be on show yet
-    setSelection(book);
     if (book && readOnly) {
       setIntroSeen(true);
       try { localStorage.setItem(INTRO_SEEN_KEY, "1"); } catch {}
     }
 
     const slug = book ? slugs.get(book.id) : undefined;
-    // Unread books have no page, and edit mode shows a library the pages do not know
-    if (!readOnly || (book && !slug)) return;
+    if (book && !(urlFollowsBook && slug)) return setUnlinked({ book, pathname });
     const path = slug ? bookPath(slug) : "/";
-    if (window.location.pathname !== path) window.history.pushState(null, "", path);
-    document.title = book ? bookPageTitle(shortTitle(book.title)) : SITE_TITLE;
-  }, [readOnly, slugs, stopTimeline]);
+    if (urlFollowsBook && path !== pathname) pushPath(path);
+    else setUnlinked(null);
+  }, [readOnly, urlFollowsBook, pathname, pushPath, slugs, stopTimeline]);
 
   const handleBookClick = useCallback(
     (book: Book) => select(book.id === focusedNodeId ? null : book),
@@ -120,19 +128,6 @@ export default function GraphView({ initialSlug }: Props) {
     const others = surprises.filter((b) => b.id !== focusedNodeId);
     if (others.length > 0) select(others[Math.floor(Math.random() * others.length)]);
   };
-
-  const showBookInUrl = useEffectEvent(() => {
-    const book = bookAt(window.location.pathname.match(/^\/book\/([^/]+)/)?.[1]);
-    stopTimeline();
-    setSelection(book);
-    document.title = book ? bookPageTitle(shortTitle(book.title)) : SITE_TITLE;
-  });
-  useEffect(() => {
-    if (!readOnly) return;
-    const onPopState = () => showBookInUrl();
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, [readOnly]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

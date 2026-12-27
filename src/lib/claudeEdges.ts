@@ -99,6 +99,7 @@ function answerResolver(books: TitledBook[]): (answer: string) => string | undef
     const index = new Map<string, TitledBook[]>();
     for (const book of books) {
       const key = keyOf(book);
+      if (!key) continue; // titles with no Latin letters or digits all normalise to ""
       index.set(key, [...(index.get(key) ?? []), book]);
     }
     return index;

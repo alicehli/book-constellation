@@ -10,7 +10,10 @@ export function parseGoodreadsCSV(csvText: string): { books: Book[]; skipped: nu
     transformHeader: (h) => h.trim(),
   });
 
-  const malformed = new Set(result.errors.flatMap((e) => (e.row === undefined ? [] : [e.row])));
+  // Papa Parse counts the header line in the row of a quoting error, but not in that of a wrong column count
+  const malformed = new Set(
+    result.errors.flatMap((e) => (e.row === undefined ? [] : [e.type === "Quotes" ? e.row - 1 : e.row]))
+  );
   const books = result.data
     .filter((row, i) => !malformed.has(i) && row.Title?.trim())
     .map((row) => {
