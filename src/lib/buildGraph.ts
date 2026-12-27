@@ -57,7 +57,8 @@ const GENRE_MATCHERS = GENRES.flatMap(({ color, keys }) => keys.map((key) => ({ 
 // Subjects are in Google's priority order, so the first one with a genre wins —
 // except bare "Fiction", which only applies if nothing more specific (e.g. a later
 // "Historical" or "Science Fiction") turns up in the remaining subjects.
-function pickNodeColor(subjects: string[]): string {
+/** The colour of the book's genre, from its Google Books subjects */
+export function pickNodeColor(subjects: string[]): string {
   let fallback: string | undefined;
   for (const subject of subjects) {
     const match = GENRE_MATCHERS.find(({ re }) => re.test(subject));

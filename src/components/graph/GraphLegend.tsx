@@ -2,18 +2,13 @@
 
 import { useState } from "react";
 import { GENRES, RATING_TIERS } from "@/lib/buildGraph";
+import { starPoints } from "@/lib/starShape";
 import type { NodeShape } from "@/lib/types";
 
 function MiniStar({ color }: { color: string }) {
-  const outerR = 7, innerR = 3, pts = 5;
-  const points = Array.from({ length: pts * 2 }, (_, i) => {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const a = (i * Math.PI) / pts - Math.PI / 2;
-    return `${outerR + r * Math.cos(a)},${outerR + r * Math.sin(a)}`;
-  }).join(" ");
   return (
-    <svg width={outerR * 2} height={outerR * 2} className="flex-shrink-0">
-      <polygon points={points} fill={color} />
+    <svg width={14} height={14} className="flex-shrink-0">
+      <polygon points={starPoints(7, 7, 7)} fill={color} />
     </svg>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import BookGraph from "./BookGraph";
 import BookSidebar, { type SimilarBook } from "./BookSidebar";
@@ -10,6 +10,8 @@ import { useBooks } from "@/hooks/useBooks";
 import { useGraph } from "@/hooks/useGraph";
 import type { AnalyzerEdge } from "@/lib/analyzer";
 import { linkEndId } from "@/lib/buildGraph";
+import { bookSlugs, shortTitle } from "@/lib/format";
+import { bookPageTitle, bookPath, SITE_TITLE, SITE_URL } from "@/lib/site";
 import { Book } from "@/lib/types";
 
 function downloadLibrary(books: Book[], edges: AnalyzerEdge[]) {
@@ -26,18 +28,40 @@ function downloadLibrary(books: Book[], edges: AnalyzerEdge[]) {
 const HUD_BUTTON =
   "px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/8 text-xs text-white/40 hover:text-white/70 hover:border-white/20 transition-colors";
 
-export default function GraphView() {
+const INTRO_SEEN_KEY = "bookgraph-intro-seen";
+
+function wasIntroSeen(): boolean {
+  try { return localStorage.getItem(INTRO_SEEN_KEY) === "1"; } catch { return false; }
+}
+
+interface Props {
+  /** Read book to open with, from its page's URL */
+  initialSlug?: string;
+}
+
+export default function GraphView({ initialSlug }: Props) {
   const router = useRouter();
   const { books, precomputedEdges, clearLibrary, hydrated, readOnly, loadError, retry } = useBooks();
 
-  const [selectedBook, setSelectedBook] = useState<Book | null>(null);
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
+  /** undefined until the visitor or the Back button selects something, while the URL's book shows */
+  const [selection, setSelection] = useState<Book | null | undefined>(undefined);
+  // Read during server rendering too, but shown only once the library has loaded in the browser
+  const [introSeen, setIntroSeen] = useState(() => typeof window !== "undefined" && wasIntroSeen());
   const [showLabels, setShowLabels] = useState(false);
 
   const { graphData, analyzing, edges, error: analysisError, retry: retryAnalysis } = useGraph(books, precomputedEdges);
 
   // De-duplicated books actually on the graph (search shouldn't list duplicates)
   const graphBooks = useMemo(() => graphData.nodes.map((n) => n.book), [graphData.nodes]);
+
+  const slugs = useMemo(() => bookSlugs(graphBooks), [graphBooks]);
+  const bookAt = useCallback(
+    (slug: string | undefined) => graphBooks.find((b) => slug !== undefined && slugs.get(b.id) === slug) ?? null,
+    [graphBooks, slugs]
+  );
+  const selectedBook = selection === undefined ? bookAt(initialSlug) : selection;
+  const focusedNodeId = selectedBook?.id ?? null;
+  const selectedSlug = selectedBook ? slugs.get(selectedBook.id) : undefined;
 
   const connections = useMemo((): SimilarBook[] => {
     if (!selectedBook) return [];
@@ -58,26 +82,39 @@ export default function GraphView() {
       .sort((a, b) => b.weight - a.weight || b.themes.length - a.themes.length);
   }, [selectedBook, graphData]);
 
-  const handleBookClick = useCallback((book: Book) => {
-    if (book.id === focusedNodeId) {
-      setSelectedBook(null);
-      setFocusedNodeId(null);
-    } else {
-      setSelectedBook(book);
-      setFocusedNodeId(book.id);
+  /** Every selection goes through here, so the URL, tab title and sidebar stay together */
+  const select = useCallback((book: Book | null) => {
+    setSelection(book);
+    if (book && readOnly) {
+      setIntroSeen(true);
+      try { localStorage.setItem(INTRO_SEEN_KEY, "1"); } catch {}
     }
-  }, [focusedNodeId]);
 
-  // Search always selects (never toggles off) the chosen book
-  const handleSearchSelect = useCallback((book: Book) => {
-    setSelectedBook(book);
-    setFocusedNodeId(book.id);
-  }, []);
+    const slug = book ? slugs.get(book.id) : undefined;
+    // Unread books have no page, and edit mode shows a library the pages do not know
+    if (!readOnly || (book && !slug)) return;
+    const path = slug ? bookPath(slug) : "/";
+    if (window.location.pathname !== path) window.history.pushState(null, "", path);
+    document.title = book ? bookPageTitle(shortTitle(book.title)) : SITE_TITLE;
+  }, [readOnly, slugs]);
 
-  const clearSelection = useCallback(() => {
-    setSelectedBook(null);
-    setFocusedNodeId(null);
-  }, []);
+  const handleBookClick = useCallback(
+    (book: Book) => select(book.id === focusedNodeId ? null : book),
+    [select, focusedNodeId]
+  );
+  const clearSelection = useCallback(() => select(null), [select]);
+
+  const showBookInUrl = useEffectEvent(() => {
+    const book = bookAt(window.location.pathname.match(/^\/book\/([^/]+)/)?.[1]);
+    setSelection(book);
+    document.title = book ? bookPageTitle(shortTitle(book.title)) : SITE_TITLE;
+  });
+  useEffect(() => {
+    if (!readOnly) return;
+    const onPopState = () => showBookInUrl();
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [readOnly]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -176,11 +213,16 @@ export default function GraphView() {
       )}
 
       {/* Top-left HUD */}
-      <div className="absolute top-4 left-4 right-4 z-20 flex items-center gap-3 flex-wrap">
+      <div className="absolute top-[calc(1rem+env(safe-area-inset-top))] left-[calc(1rem+env(safe-area-inset-left))] right-4 z-20 flex items-center gap-3 flex-wrap pointer-events-none *:pointer-events-auto">
         {readOnly ? (
-          <span className="flex items-center gap-1.5 text-white/30 text-sm">
-            <span>🌌</span> Book Constellation
-          </span>
+          <>
+            <h1 className="flex items-center gap-1.5 text-white/70 text-sm">
+              <span aria-hidden>🌌</span> {SITE_TITLE}
+            </h1>
+            <a href="https://www.alicehli.com" className="text-xs text-white/40 hover:text-white/70 underline underline-offset-2 transition-colors">
+              alicehli.com
+            </a>
+          </>
         ) : (
           <>
             <button
@@ -212,7 +254,7 @@ export default function GraphView() {
             </button>
           </>
         )}
-        <SearchBar books={graphBooks} onSelect={handleSearchSelect} />
+        <SearchBar books={graphBooks} onSelect={select} />
         <button
           onClick={() => setShowLabels((v) => !v)}
           aria-pressed={showLabels}
@@ -222,12 +264,18 @@ export default function GraphView() {
         >
           Labels
         </button>
+        {readOnly && !introSeen && (
+          <p className="basis-full pointer-events-none! text-sm text-white/55">
+            Every book I&apos;ve read, as stars. Lines join books that share themes. Tap a star.
+          </p>
+        )}
       </div>
 
       {/* Sidebar */}
       <BookSidebar
         book={selectedBook}
         connections={connections}
+        shareUrl={readOnly && selectedSlug ? `${SITE_URL}${bookPath(selectedSlug)}` : undefined}
         onClose={clearSelection}
         onBookClick={handleBookClick}
       />

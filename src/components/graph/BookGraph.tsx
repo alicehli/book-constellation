@@ -22,6 +22,7 @@ interface Props {
 }
 
 const DIM_OPACITY = 0.08;
+const FOCUS_ZOOM = 4;
 /** Radius in screen pixels that a fingertip can hit */
 const TOUCH_RADIUS_PX = 10;
 
@@ -221,13 +222,24 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     if (!node || node.x == null || node.y == null) return;
     wasFocusedRef.current = true;
     fgRef.current.centerAt(node.x, node.y, 600);
-    fgRef.current.zoom(4, 600);
+    fgRef.current.zoom(FOCUS_ZOOM, 600);
   }, [focusedNodeId, data.nodes, fitAll]);
 
   const handleEngineStop = useCallback(() => {
     // The engine also "stops" on the empty graph shown while analysis runs; wait for real nodes
     if (hasInitialFitRef.current || data.nodes.length === 0) return;
     hasInitialFitRef.current = true;
+
+    // Arriving on a book's page: only now do nodes have settled positions to centre on
+    const focused = data.nodes.find((n) => n.id === focusedNodeId);
+    if (focused) {
+      wasFocusedRef.current = true;
+      fgRef.current?.centerAt(focused.x, focused.y, 0);
+      fgRef.current?.zoom(FOCUS_ZOOM, 0);
+      setIntroOpaque(false);
+      setMinZoomLevel(0.08);
+      return;
+    }
 
     fitAll(0);
     if (!motionAllowed) {
@@ -245,7 +257,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
       setIntroOpaque(false);
       setTimeout(() => setMinZoomLevel(0.08), 1700);
     });
-  }, [data.nodes.length, fitAll, motionAllowed]);
+  }, [data.nodes, focusedNodeId, fitAll, motionAllowed]);
 
   // Decorative starfield + nebula glows — drawn before nodes/links
   const onRenderFramePre = useCallback((ctx: CanvasRenderingContext2D) => {

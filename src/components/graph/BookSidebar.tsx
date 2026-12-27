@@ -16,6 +16,8 @@ export interface SimilarBook {
 interface Props {
   book: Book | null;
   connections: SimilarBook[];
+  /** The book's own page; undefined when it has none */
+  shareUrl?: string;
   onClose: () => void;
   onBookClick: (book: Book) => void;
 }
@@ -76,7 +78,29 @@ function Collapsible({ blocks, className }: { blocks: Block[]; className: string
   );
 }
 
-function BookDetails({ book, connections, onBookClick }: Omit<Props, "book" | "onClose"> & { book: Book }) {
+const COPIED_NOTICE_MS = 2000;
+
+function CopyLinkButton({ url }: { url: string }) {
+  const [label, setLabel] = useState("Copy link");
+  useEffect(() => {
+    if (label === "Copy link") return;
+    const timer = setTimeout(() => setLabel("Copy link"), COPIED_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [label]);
+
+  const copy = () => navigator.clipboard.writeText(url).then(() => setLabel("Copied"), () => setLabel("Couldn't copy"));
+
+  return (
+    <button
+      onClick={copy}
+      className="px-3 py-1 rounded-lg bg-white/[0.04] border border-white/8 text-xs text-white/50 hover:text-white/80 hover:border-white/20 transition-colors"
+    >
+      {label}
+    </button>
+  );
+}
+
+function BookDetails({ book, connections, shareUrl, onBookClick }: Omit<Props, "book" | "onClose"> & { book: Book }) {
   const review = useMemo(() => parseRichText(book.review ?? ""), [book.review]);
   const description = useMemo(() => parseRichText(book.description ?? ""), [book.description]);
   const shelves = book.shelves.filter((s) => !STATUS_SHELVES.has(s));
@@ -110,6 +134,8 @@ function BookDetails({ book, connections, onBookClick }: Omit<Props, "book" | "o
         {book.dateRead && <span className="text-xs text-white/30">Read {formatDateRead(book.dateRead)}</span>}
         {book.publishedYear && <span className="text-xs text-white/30">Published {book.publishedYear}</span>}
       </div>
+
+      {shareUrl && <div className="flex justify-center"><CopyLinkButton url={shareUrl} /></div>}
 
       {book.subjects.length > 0 && (
         <div className="flex flex-wrap justify-center gap-1.5">
@@ -197,7 +223,7 @@ function BookDetails({ book, connections, onBookClick }: Omit<Props, "book" | "o
   );
 }
 
-export default function BookSidebar({ book, connections, onClose, onBookClick }: Props) {
+export default function BookSidebar({ book, connections, shareUrl, onClose, onBookClick }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const isOpen = book !== null;
   useEffect(() => {
@@ -228,7 +254,7 @@ export default function BookSidebar({ book, connections, onClose, onBookClick }:
             </button>
           </div>
           {/* key resets collapsed/expanded state when switching books */}
-          <BookDetails key={book.id} book={book} connections={connections} onBookClick={onBookClick} />
+          <BookDetails key={book.id} book={book} connections={connections} shareUrl={shareUrl} onBookClick={onBookClick} />
         </>
       )}
     </aside>
