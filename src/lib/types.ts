@@ -39,13 +39,16 @@ export interface GoogleBooksCandidate {
 }
 
 // Graph types (shaped for react-force-graph-2d)
+export type NodeShape = "star" | "diamond" | "circle";
+
 export interface GraphNode {
   id: string;
-  title: string;
-  author: string;
   val: number; // node size = connection count (min 1)
   color: string;
   book: Book;
+  shape: NodeShape; // from RATING_TIERS
+  phase: number; // where in its twinkle the star starts, in radians
+  label: string; // drawn below the star
   // force-graph internals (populated at runtime)
   x?: number;
   y?: number;
@@ -59,7 +62,6 @@ export interface GraphLink {
   weight: number; // raw analyzer score
   strength?: number; // 0–1 normalized score; undefined for Claude edges (flat score)
   sharedSubjects: string[];
-  isManual: boolean; // V2: user-created links
 }
 
 export interface GraphData {

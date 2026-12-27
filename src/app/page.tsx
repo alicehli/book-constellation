@@ -1,5 +1,8 @@
-import ImportSection from "@/components/import/ImportSection";
+import dynamic from "next/dynamic";
 import GraphView from "@/components/graph/GraphView";
+
+// Loaded on demand so the read-only site does not ship it
+const ImportSection = dynamic(() => import("@/components/import/ImportSection"));
 
 export default function Home() {
   // The public deployment is read-only and serves the graph directly at "/"

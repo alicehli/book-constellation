@@ -1,30 +1,8 @@
 "use client";
 
 import { useState } from "react";
-
-const GENRES = [
-  { label: "Literary Fiction",       color: "#e8a0bf" },
-  { label: "Historical Fiction",     color: "#d4a054" },
-  { label: "Science Fiction",        color: "#4fc3f7" },
-  { label: "Fantasy",                color: "#4caf50" },
-  { label: "Mystery / Thriller",     color: "#ef5350" },
-  { label: "History",                color: "#ff9800" },
-  { label: "Biography / Memoir",     color: "#ff7043" },
-  { label: "Self-Help",              color: "#8bc34a" },
-  { label: "Science",                color: "#26c6da" },
-  { label: "Philosophy",             color: "#b39ddb" },
-  { label: "Political Science",      color: "#5c6bc0" },
-  { label: "Social Science",         color: "#ab47bc" },
-  { label: "Business / Economics",   color: "#ffd54f" },
-  { label: "Religion / Spirituality",color: "#e0e0e0" },
-  { label: "Poetry",                 color: "#ce93d8" },
-  { label: "Young Adult",            color: "#26a69a" },
-  { label: "Computers / Technology", color: "#00bcd4" },
-  { label: "Psychology",             color: "#a3e635" },
-  { label: "Art",                    color: "#fb7185" },
-  { label: "Travel",                 color: "#2dd4bf" },
-  { label: "Other / unknown",        color: "#9e9e9e" },
-];
+import { GENRES, RATING_TIERS } from "@/lib/buildGraph";
+import type { NodeShape } from "@/lib/types";
 
 function MiniStar({ color }: { color: string }) {
   const outerR = 7, innerR = 3, pts = 5;
@@ -56,6 +34,12 @@ function MiniCircle({ color }: { color: string }) {
   );
 }
 
+const GLYPHS: Record<NodeShape, React.ReactNode> = {
+  star: <MiniStar color="#c084fc" />,
+  diamond: <MiniDiamond color="#a78bfa" />,
+  circle: <MiniCircle color="#94a3b8" />,
+};
+
 export default function GraphLegend() {
   const [open, setOpen] = useState(false);
 
@@ -67,18 +51,12 @@ export default function GraphLegend() {
           <div>
             <p className="text-xs text-white/25 uppercase tracking-wider mb-3">Shape = rating</p>
             <div className="space-y-2.5">
-              <div className="flex items-center gap-3">
-                <MiniStar color="#c084fc" />
-                <span className="text-sm text-white/55">5★ — five-pointed star</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <MiniDiamond color="#a78bfa" />
-                <span className="text-sm text-white/55">4★ — diamond</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <MiniCircle color="#94a3b8" />
-                <span className="text-sm text-white/55">≤3★ — circle</span>
-              </div>
+              {RATING_TIERS.map(({ shape, label }) => (
+                <div key={shape} className="flex items-center gap-3">
+                  {GLYPHS[shape]}
+                  <span className="text-sm text-white/55">{label}</span>
+                </div>
+              ))}
             </div>
           </div>
 

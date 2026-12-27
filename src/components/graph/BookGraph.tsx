@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { ForceGraphMethods } from "react-force-graph-2d";
 import { forceCollide, forceX, forceY } from "d3-force";
-import { Book, GraphData, GraphLink, GraphNode } from "@/lib/types";
-import { nodeRadius } from "@/lib/buildGraph";
+import { Book, GraphData, GraphLink, GraphNode, NodeShape } from "@/lib/types";
+import { linkEndId, nodeRadius } from "@/lib/buildGraph";
 import { createStarfieldPainter } from "@/lib/starfield";
 import { useMotionAllowed } from "@/hooks/useMotionAllowed";
 import { useWindowSize } from "@/hooks/useWindowSize";
@@ -48,13 +48,6 @@ function traceStar(ctx: CanvasRenderingContext2D, x: number, y: number, outerR: 
   ctx.closePath();
 }
 
-// Deterministic phase offset per node for desynchronized twinkle
-function nodePhase(id: string): number {
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (Math.imul(31, h) + id.charCodeAt(i)) | 0;
-  return ((h >>> 0) / 4294967295) * Math.PI * 2;
-}
-
 // Deterministic background star appearance — size and opacity vary per node
 function starProps(id: string): { r: number; opacity: number } {
   let h1 = 0, h2 = 0;
@@ -79,14 +72,29 @@ function traceDiamond(ctx: CanvasRenderingContext2D, x: number, y: number, r: nu
   ctx.closePath();
 }
 
-// Title without subtitle/series ("Dune: Deluxe Edition" → "Dune"), drawn below a node
+function traceCircle(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 2 * Math.PI);
+}
+
+const TRACE_SHAPE: Record<NodeShape, typeof traceCircle> = {
+  star: traceStar,
+  diamond: traceDiamond,
+  circle: traceCircle,
+};
+
+/** Shadow blur of each fill; the top tier is filled twice for a stronger glow */
+const GLOW_PASSES: Record<NodeShape, (active: boolean, focused: boolean) => number[]> = {
+  star:    (active) => (active ? [32, 14] : [22, 8]),
+  diamond: (active, focused) => [active ? 20 : focused ? 14 : 8],
+  circle:  (active, focused) => [active ? 22 : focused ? 16 : 3],
+};
+
 function drawLabel(
-  ctx: CanvasRenderingContext2D, title: string, x: number, bottomY: number,
+  ctx: CanvasRenderingContext2D, label: string, x: number, bottomY: number,
   globalScale: number, dimmed: boolean,
 ) {
   const fontSize = Math.max(12 / globalScale, 10);
-  const cutoff = title.search(/[:(]/);
-  const label = cutoff > 0 ? title.slice(0, cutoff).trimEnd() : title;
   ctx.font = `${fontSize}px system-ui, -apple-system, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -96,9 +104,6 @@ function drawLabel(
   ctx.fillText(label, x, bottomY + fontSize * 0.7 + 3);
   ctx.shadowBlur = 0;
 }
-
-const linkEndId = (end: GraphLink["source"]): string =>
-  typeof end === "object" ? (end as GraphNode).id : end;
 
 const BRIGHT_LINK_OPACITY   = 0.90;
 const DEFAULT_LINK_COLOR    = "rgba(180,215,255,0.12)";
@@ -298,7 +303,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
         ctx.fillStyle = "#c8d8f0";
         ctx.fill();
         ctx.globalAlpha = 1;
-        if (isActive) drawLabel(ctx, n.title, x, y + starR, globalScale, false);
+        if (isActive) drawLabel(ctx, n.label, x, y + starR, globalScale, false);
         return;
       }
 
@@ -306,7 +311,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
 
       // Twinkle: connected nodes breathe between 0.85–1.0 opacity, each at its own pace
       if (!isDimmed) {
-        const t = motionAllowed ? (Math.sin(Date.now() / 3500 + nodePhase(n.id)) + 1) / 2 : 1;
+        const t = motionAllowed ? (Math.sin(Date.now() / 3500 + n.phase) + 1) / 2 : 1;
         ctx.globalAlpha = 0.85 + 0.15 * t;
       }
 
@@ -324,39 +329,17 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
 
       ctx.shadowColor = n.color;
 
-      const rating = n.book.rating ?? 0;
-      const isStar    = rating === 5;
-      const isDiamond = rating === 4;
-
-      if (isStar) {
-        // Double-pass glow for 5★
-        ctx.shadowBlur = isActive ? 32 : 22;
-        traceStar(ctx, x, y, radius);
-        ctx.fillStyle = n.color;
-        ctx.fill();
-        ctx.shadowBlur = isActive ? 14 : 8;
-        traceStar(ctx, x, y, radius);
-        ctx.fill();
-      } else if (isDiamond) {
-        // Single-pass glow for 4★ diamond
-        ctx.shadowBlur = isActive ? 20 : isFocused ? 14 : 8;
-        traceDiamond(ctx, x, y, radius);
-        ctx.fillStyle = n.color;
-        ctx.fill();
-      } else {
-        // Circle for 3★ and below
-        ctx.shadowBlur = isActive ? 22 : isFocused ? 16 : 3;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, 2 * Math.PI);
-        ctx.fillStyle = n.color;
+      const trace = TRACE_SHAPE[n.shape];
+      ctx.fillStyle = n.color;
+      for (const blur of GLOW_PASSES[n.shape](isActive, isFocused)) {
+        ctx.shadowBlur = blur;
+        trace(ctx, x, y, radius);
         ctx.fill();
       }
 
       // Extra ring on focused node
       if (isFocused && !hoveredNodeId) {
-        if (isStar)         traceStar(ctx, x, y, radius);
-        else if (isDiamond) traceDiamond(ctx, x, y, radius);
-        else                { ctx.beginPath(); ctx.arc(x, y, radius, 0, 2 * Math.PI); }
+        trace(ctx, x, y, radius);
         ctx.strokeStyle = "rgba(255,255,255,0.6)";
         ctx.lineWidth = 1.5 / globalScale;
         ctx.stroke();
@@ -366,7 +349,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
 
       // showLabels=true → always show for connected nodes; false → only on hover or deep zoom
       const showLabel = isActive || (n.val > 0 && (showLabels || globalScale > 2));
-      if (showLabel) drawLabel(ctx, n.title, x, y + radius, globalScale, isDimmed);
+      if (showLabel) drawLabel(ctx, n.label, x, y + radius, globalScale, isDimmed);
 
       ctx.globalAlpha = 1;
     },
@@ -479,7 +462,6 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
           height={height}
           nodeId="id"
           nodeVal="val"
-          nodeColor="color"
           nodeCanvasObject={nodeCanvasObject}
           nodeCanvasObjectMode={() => "replace"}
           nodePointerAreaPaint={nodePointerAreaPaint}

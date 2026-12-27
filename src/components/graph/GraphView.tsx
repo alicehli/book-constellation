@@ -9,10 +9,8 @@ import SearchBar from "./SearchBar";
 import { useBooks } from "@/hooks/useBooks";
 import { useGraph } from "@/hooks/useGraph";
 import type { AnalyzerEdge } from "@/lib/analyzer";
-import { Book, GraphLink, GraphNode } from "@/lib/types";
-
-const linkEndId = (end: GraphLink["source"]) =>
-  typeof end === "object" ? (end as GraphNode).id : end;
+import { linkEndId } from "@/lib/buildGraph";
+import { Book } from "@/lib/types";
 
 function downloadLibrary(books: Book[], edges: AnalyzerEdge[]) {
   const blob = new Blob([JSON.stringify({ books, edges }, null, 2)], { type: "application/json" });

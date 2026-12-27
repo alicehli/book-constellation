@@ -20,3 +20,8 @@ export function starParts(rating: number): { full: number; half: number; empty: 
   const half = rating % 1 > 0 ? 1 : 0;
   return { full, half, empty: 5 - full - half };
 }
+
+/** Title without its subtitle or series: "Dune: Deluxe Edition" → "Dune", "Dune (Dune, #1)" → "Dune" */
+export function shortTitle(title: string): string {
+  return title.replace(/(?<=.)(:| \().*$/, "").trim();
+}

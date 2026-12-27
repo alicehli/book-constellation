@@ -1,64 +1,56 @@
-import { Book, GraphData, GraphLink, GraphNode } from "./types";
+import { Book, GraphData, GraphLink, GraphNode, NodeShape } from "./types";
 import type { AnalyzerEdge } from "./analyzer";
+import { shortTitle } from "./format";
 import { MAX_SCORE_LOCAL } from "./tfidf";
 
-// ─── Color mapping ──────────────────────────────────────────────────────────
-// Keys are matched as substrings of Google Books subject strings.
-// Longer keys take priority (checked first), so "Science Fiction" beats "Science".
+// ─── Genres ─────────────────────────────────────────────────────────────────
 
-const GENRE_COLORS: Record<string, string> = {
-  // ── Compound / multi-word (longest → most specific, checked first) ──
-  "Body, Mind & Spirit": "#e0e0e0", // Google Books umbrella for religion/spirituality
-  "Literary Fiction":    "#e8a0bf",
-  "Historical Fiction":  "#d4a054",
-  "Science Fiction":     "#4fc3f7",
-  "Time Travel":         "#4fc3f7", // keeps "Travel" from claiming it
-  "Political Science":   "#5c6bc0",
-  "Social Science":      "#ab47bc",
-  "Christian Living":    "#e0e0e0",
-  "Young Adult":         "#26a69a",
-  "Self-Help":           "#8bc34a",
-  "Self-help":           "#8bc34a",
-  "Language Arts":       "#9e9e9e", // writing craft — keeps "Art" from claiming it
-  // ── Single-word / shorter ──
-  "Literary":            "#e8a0bf", // "Fiction / Literary" split into two subjects
-  "Fantasy":             "#4caf50",
-  "Mystery":             "#ef5350",
-  "Thriller":            "#ef5350",
-  "Historical":          "#d4a054", // Google splits "Fiction / Historical" into two subjects
-  "History":             "#ff9800",
-  "Biography":           "#ff7043",
-  "Memoir":              "#ff7043",
-  "Science":             "#26c6da",
-  "Philosophy":          "#b39ddb",
-  "Business":            "#ffd54f",
-  "Economics":           "#ffd54f",
-  "Religion":            "#e0e0e0",
-  "Spirituality":        "#e0e0e0",
-  "Christian":           "#e0e0e0", // covers "Christianity", "Christian Life", etc.
-  "Islamic":             "#e0e0e0",
-  "Jewish":              "#e0e0e0",
-  "Buddhist":            "#e0e0e0",
-  "Poetry":              "#ce93d8",
-  "Juvenile":            "#26a69a",
-  "Computers":           "#00bcd4",
-  "Technology":          "#00bcd4",
-  "Psychology":          "#a3e635",
-  "Art":                 "#fb7185",
-  "Travel":              "#2dd4bf",
-  // ── Catch-all for unclassified fiction (only used when nothing more specific matches) ──
-  "Fiction":             "#e8a0bf",
-};
+interface Genre {
+  label: string;
+  color: string;
+  /** Matched at a word start of Google Books subjects, longest key of any genre first */
+  keys: string[];
+}
 
 const DEFAULT_NODE_COLOR = "#9e9e9e";
 
+/** In the order the legend lists them */
+export const GENRES: Genre[] = [
+  { label: "Literary Fiction",        color: "#e8a0bf", keys: ["Literary Fiction", "Literary", "Fiction"] },
+  { label: "Historical Fiction",      color: "#d4a054", keys: ["Historical Fiction", "Historical"] },
+  { label: "Science Fiction",         color: "#4fc3f7", keys: ["Science Fiction", "Time Travel"] },
+  { label: "Fantasy",                 color: "#4caf50", keys: ["Fantasy"] },
+  { label: "Mystery / Thriller",      color: "#ef5350", keys: ["Mystery", "Thriller"] },
+  { label: "History",                 color: "#ff9800", keys: ["History"] },
+  { label: "Biography / Memoir",      color: "#ff7043", keys: ["Biography", "Memoir"] },
+  { label: "Self-Help",               color: "#8bc34a", keys: ["Self-Help"] },
+  { label: "Science",                 color: "#26c6da", keys: ["Science"] },
+  { label: "Philosophy",              color: "#b39ddb", keys: ["Philosophy"] },
+  { label: "Political Science",       color: "#5c6bc0", keys: ["Political Science"] },
+  { label: "Social Science",          color: "#ab47bc", keys: ["Social Science"] },
+  { label: "Business / Economics",    color: "#ffd54f", keys: ["Business", "Economics"] },
+  {
+    label: "Religion / Spirituality", color: "#e0e0e0",
+    // "Body, Mind & Spirit" is Google's umbrella for religion
+    keys: ["Body, Mind & Spirit", "Christian Living", "Religion", "Spirituality", "Christian", "Islamic", "Jewish", "Buddhist"],
+  },
+  { label: "Poetry",                  color: "#ce93d8", keys: ["Poetry"] },
+  { label: "Young Adult",             color: "#26a69a", keys: ["Young Adult", "Juvenile"] },
+  { label: "Computers / Technology",  color: "#00bcd4", keys: ["Computers", "Technology"] },
+  { label: "Psychology",              color: "#a3e635", keys: ["Psychology"] },
+  { label: "Art",                     color: "#fb7185", keys: ["Art"] },
+  { label: "Travel",                  color: "#2dd4bf", keys: ["Travel"] },
+  // Listed so that "Art" does not claim writing craft
+  { label: "Other / unknown",         color: DEFAULT_NODE_COLOR, keys: ["Language Arts"] },
+];
+
 // Each key matches at a word start ("Christian" → "Christianity", but "Art" ≠ "Smart").
 // Keys are tried longest-first so "Science Fiction" beats "Science".
-const GENRE_MATCHERS = Object.entries(GENRE_COLORS)
-  .sort((a, b) => b[0].length - a[0].length)
-  .map(([genre, color]) => ({
-    genre,
-    re: new RegExp(`\\b${genre.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i"),
+const GENRE_MATCHERS = GENRES.flatMap(({ color, keys }) => keys.map((key) => ({ key, color })))
+  .sort((a, b) => b.key.length - a.key.length)
+  .map(({ key, color }) => ({
+    key,
+    re: new RegExp(`\\b${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "i"),
     color,
   }));
 
@@ -70,7 +62,7 @@ function pickNodeColor(subjects: string[]): string {
   for (const subject of subjects) {
     const match = GENRE_MATCHERS.find(({ re }) => re.test(subject));
     if (!match) continue;
-    if (match.genre !== "Fiction") return match.color;
+    if (match.key !== "Fiction") return match.color;
     fallback ??= match.color;
   }
   return fallback ?? DEFAULT_NODE_COLOR;
@@ -79,6 +71,24 @@ function pickNodeColor(subjects: string[]): string {
 /** Returns true if at least one subject maps to a known genre color. */
 export function hasKnownGenre(subjects: string[]): boolean {
   return pickNodeColor(subjects) !== DEFAULT_NODE_COLOR;
+}
+
+// ─── Node shape ──────────────────────────────────────────────────────────────
+
+/** Highest first; a book takes the first tier its rating reaches */
+export const RATING_TIERS: { min: number; shape: NodeShape; label: string }[] = [
+  { min: 4.5, shape: "star",    label: "4.5★+" },
+  { min: 3.5, shape: "diamond", label: "3.5–4★" },
+  { min: 0,   shape: "circle",  label: "≤3★ or unrated" },
+];
+
+const nodeShape = (rating = 0): NodeShape => RATING_TIERS.find(({ min }) => rating >= min)!.shape;
+
+// Spread by id so the stars do not twinkle in step
+function twinklePhase(id: string): number {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (Math.imul(31, h) + id.charCodeAt(i)) | 0;
+  return ((h >>> 0) / 4294967295) * Math.PI * 2;
 }
 
 // ─── Node sizing ─────────────────────────────────────────────────────────────
@@ -95,6 +105,10 @@ export function nodeRadius(degree: number, rating: number | undefined): number {
 
 // ─── Graph builder ───────────────────────────────────────────────────────────
 
+/** A link's end is an id until force-graph swaps in the node itself */
+export const linkEndId = (end: GraphLink["source"]): string =>
+  typeof end === "object" ? (end as GraphNode).id : end;
+
 export function buildGraph(books: Book[], edges: AnalyzerEdge[]): GraphData {
   const ids = new Set(books.map((b) => b.id));
   const valid = edges.filter((e) => ids.has(e.source) && ids.has(e.target));
@@ -110,11 +124,12 @@ export function buildGraph(books: Book[], edges: AnalyzerEdge[]): GraphData {
     const deg = degree.get(book.id) ?? 0;
     return {
       id: book.id,
-      title: book.title,
-      author: book.author,
       val: deg,
       color: pickNodeColor(book.subjects),
       book,
+      shape: nodeShape(book.rating),
+      phase: twinklePhase(book.id),
+      label: shortTitle(book.title),
     };
   });
 
@@ -126,7 +141,6 @@ export function buildGraph(books: Book[], edges: AnalyzerEdge[]): GraphData {
     // Claude edges all carry a flat score of 1, so a percentage would be meaningless
     strength: e.breakdown.tfidfEnriched > 0 ? undefined : Math.min(1, e.score / MAX_SCORE_LOCAL),
     sharedSubjects: e.sharedThemes,
-    isManual: false,
   }));
 
   return { nodes, links };
