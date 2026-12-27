@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { SyncResult } from "@/hooks/useBooks";
-import type { ConnectMode } from "@/lib/analyzer";
+import type { ConnectMode } from "@/lib/claudeEdges";
 
 interface Props {
   onSync: (mode: ConnectMode) => Promise<SyncResult | null>;

@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { extractJson } from "@/lib/extractJson";
+import type { ClaudeEdge } from "@/lib/types";
 
 interface BookInput {
   title: string;
   author: string;
-}
-
-export interface ClaudeEdge {
-  a: string;
-  b: string;
-  themes: string[];
 }
 
 const bookList = (books: BookInput[]) => books.map((b) => `${b.title} by ${b.author}`).join("\n");

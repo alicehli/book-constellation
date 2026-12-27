@@ -67,6 +67,13 @@ export interface GraphData {
   links: GraphLink[];
 }
 
+/** One pair as Claude names it: "Title by Author" strings, not ids */
+export interface ClaudeEdge {
+  a: string;
+  b: string;
+  themes: string[];
+}
+
 export interface EnrichmentProgress {
   total: number;
   current: number;

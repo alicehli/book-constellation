@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Book, GraphData } from "@/lib/types";
-import { analyzeBooks, buildEdges, deduplicateBooks, AnalyzerEdge } from "@/lib/analyzer";
+import { analyzeBooks, buildEdges, AnalyzerEdge } from "@/lib/analyzer";
+import { deduplicateBooks } from "@/lib/dedupe";
 import { buildGraph } from "@/lib/buildGraph";
 
 interface GraphState {

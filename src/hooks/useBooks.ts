@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Book, EnrichmentProgress } from "@/lib/types";
-import { AnalyzerEdge, clearClaudeEdgeCache, connectBooks, ConnectMode, pairKeyOf } from "@/lib/analyzer";
+import type { AnalyzerEdge } from "@/lib/analyzer";
+import { clearClaudeEdgeCache, connectBooks, ConnectMode, pairKeyOf } from "@/lib/claudeEdges";
 import { enrichBooks } from "@/lib/googleBooks";
 import { enrichmentOf, LIBRARY_URL, mergeLibrary } from "@/lib/library";
 import { parseLibraryJson } from "@/lib/parseInput";

@@ -1,5 +1,6 @@
 import { Book, GraphData, GraphLink, GraphNode } from "./types";
-import { MAX_SCORE_LOCAL, type AnalyzerEdge } from "./analyzer";
+import type { AnalyzerEdge } from "./analyzer";
+import { MAX_SCORE_LOCAL } from "./tfidf";
 
 // ─── Color mapping ──────────────────────────────────────────────────────────
 // Keys are matched as substrings of Google Books subject strings.
