@@ -23,9 +23,10 @@ export default function ImportSection() {
   const [searching, setSearching] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
-  const handleCSVBooks = async (parsed: Book[]) => {
+  const handleCSVBooks = async (parsed: Book[], skipped: number) => {
     await addBooks(parsed);
-    router.push("/graph");
+    // Stay so the skipped-rows notice can be read; the button below leads on
+    if (skipped === 0) router.push("/graph");
   };
 
   const handleTextTitles = async (titles: string[]) => {

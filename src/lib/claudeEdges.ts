@@ -3,7 +3,7 @@
 import type { AnalyzerEdge, BookThemes } from "./analyzer";
 import { deduplicateBooks } from "./dedupe";
 import { isRead, normAuthor, normTitle } from "./normalize";
-import type { Book, ClaudeEdge } from "./types";
+import type { AnalyzeResponse, Book, ClaudeEdge } from "./types";
 
 // ─── Claude edge cache ────────────────────────────────────────────────────────
 
@@ -46,6 +46,22 @@ export function clearClaudeEdgeCache(): void {
 
 // ─── Claude edge fetching ─────────────────────────────────────────────────────
 
+type BookInput = Pick<Book, "title" | "author">;
+
+/** Throws when the route could not get an answer from Claude */
+async function requestEdges(body: { books: BookInput[]; newBooks?: BookInput[] }): Promise<AnalyzeResponse> {
+  const res = await fetch("/api/analyze-library", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const failure = await res.json().catch(() => null);
+    throw new Error(failure?.error ?? `Finding connections failed (${res.status}).`);
+  }
+  return res.json();
+}
+
 // Deduplicates concurrent requests for the same library hash
 const _inFlight = new Map<string, Promise<ClaudeEdge[]>>();
 
@@ -59,24 +75,12 @@ async function fetchClaudeEdges(themes: BookThemes[]): Promise<ClaudeEdge[]> {
 
   const books = themes.map((t) => ({ title: t.title, author: t.author }));
 
-  const request = (async () => {
-    try {
-      const res = await fetch("/api/analyze-library", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ books }),
-      });
-      const data = await res.json() as { edges?: ClaudeEdge[] };
-      const allEdges = data.edges ?? [];
-      if (allEdges.length > 0) writeEdgeCache(hash, allEdges);
-      return allEdges;
-    } catch (err) {
-      console.warn("Claude edges fetch failed:", err);
-      return [];
-    } finally {
-      _inFlight.delete(hash);
-    }
-  })();
+  const request = requestEdges({ books })
+    .then(({ edges, truncated }) => {
+      if (edges.length > 0 && !truncated) writeEdgeCache(hash, edges);
+      return edges;
+    })
+    .finally(() => _inFlight.delete(hash));
 
   _inFlight.set(hash, request);
   return request;
@@ -194,6 +198,7 @@ export function resolveClaudeEdges(
   return edges;
 }
 
+/** Connections for the whole library, cached per set of titles; throws when Claude cannot be reached */
 export async function buildClaudeEdges(themes: BookThemes[]): Promise<AnalyzerEdge[]> {
   const rawEdges = await fetchClaudeEdges(themes);
   return resolveClaudeEdges(rawEdges, themes.map((t) => ({ id: t.bookId, title: t.title, author: t.author })));
@@ -208,7 +213,7 @@ export async function connectBooks(
   mode: ConnectMode,
   existingEdges: AnalyzerEdge[],
   newlyRead: string[],
-): Promise<AnalyzerEdge[]> {
+): Promise<{ edges: AnalyzerEdge[]; truncated: boolean }> {
   const onGraph = deduplicateBooks(books);
   const readBooks = onGraph.filter(isRead);
   const graphIds = new Set(onGraph.map((b) => b.id));
@@ -220,24 +225,14 @@ export async function connectBooks(
   const connected = new Set(kept.flatMap((e) => [e.source, e.target]));
   const newIds = new Set([...newlyRead, ...readBooks.filter((b) => !connected.has(b.id)).map((b) => b.id)]);
   const newBooks = readBooks.filter((b) => newIds.has(b.id));
-  if (mode === "new" && newBooks.length === 0) return kept;
+  if (mode === "new" && newBooks.length === 0) return { edges: kept, truncated: false };
 
   const toInput = (b: Book) => ({ title: b.title, author: b.author });
-  const res = await fetch("/api/analyze-library", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      books: readBooks.map(toInput),
-      ...(mode === "new" && { newBooks: newBooks.map(toInput) }),
-    }),
+  const { edges: rawEdges, truncated } = await requestEdges({
+    books: readBooks.map(toInput),
+    ...(mode === "new" && { newBooks: newBooks.map(toInput) }),
   });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null);
-    throw new Error(`Finding connections failed: ${body?.error ?? res.status}.`);
-  }
-
-  const { edges: rawEdges } = await res.json() as { edges: ClaudeEdge[] };
   const edges = resolveClaudeEdges(rawEdges, readBooks, kept, mode === "new" ? newIds : undefined);
   if (mode === "all" && edges.length === 0) throw new Error("Claude found no connections.");
-  return edges;
+  return { edges, truncated };
 }

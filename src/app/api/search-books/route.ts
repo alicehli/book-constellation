@@ -6,7 +6,7 @@ export async function GET(req: NextRequest) {
   // The read-only deployment never searches; don't spend the Books API quota on it
   if (process.env.NEXT_PUBLIC_READ_ONLY === "true") return new NextResponse(null, { status: 404 });
 
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_BOOKS_API_KEY;
+  const apiKey = process.env.GOOGLE_BOOKS_API_KEY;
 
   // Single-volume fetch (returns richer category data than search results)
   const volumeId = req.nextUrl.searchParams.get("volumeId");

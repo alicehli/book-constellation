@@ -74,6 +74,13 @@ export interface ClaudeEdge {
   themes: string[];
 }
 
+/** What POST /api/analyze-library answers */
+export interface AnalyzeResponse {
+  edges: ClaudeEdge[];
+  /** Claude's answer was cut off, so some pairs are missing */
+  truncated: boolean;
+}
+
 export interface EnrichmentProgress {
   total: number;
   current: number;

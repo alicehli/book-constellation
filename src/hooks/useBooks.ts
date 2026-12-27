@@ -20,6 +20,8 @@ export interface SyncResult {
   removed: string[];
   newConnections: number;
   failedLookups: number;
+  /** Connections kept from an answer that was cut off; undefined when the answer was complete */
+  cutOff?: number;
 }
 
 async function fetchFresh(url: string): Promise<unknown> {
@@ -87,6 +89,7 @@ export function useBooks() {
       // Write straight to storage so results survive even if this component unmounted
       saveBooks(apply(loadBooks()));
       setBooks(apply);
+      if (!results.every((b) => b.enriched)) return; // a failed lookup is retried next session
       try { localStorage.setItem(REENRICH_FLAG_KEY, "1"); } catch {}
     });
   }, []);
@@ -135,7 +138,7 @@ export function useBooks() {
     ]);
     const merged = mergeLibrary(committed.books, parseLibraryJson(library));
     // Before enrichment: this needs only titles, so a failure shows before a minute of lookups
-    const edges = await connectBooks(merged.books, mode, committed.edges, merged.newlyRead);
+    const { edges, truncated } = await connectBooks(merged.books, mode, committed.edges, merged.newlyRead);
 
     const toEnrich = merged.books.filter((b) => !b.enriched);
     const enriched = await enrichBooks(toEnrich, (current, currentTitle) => {
@@ -153,6 +156,7 @@ export function useBooks() {
     setBooks(next);
     setPrecomputedEdges(edges);
 
+    const committedEdges = new Set(committed.edges);
     const committedPairs = new Set(committed.edges.map((e) => pairKeyOf(e.source, e.target)));
     return {
       added: merged.added.length,
@@ -160,6 +164,8 @@ export function useBooks() {
       removed: merged.removed.map((b) => b.title),
       newConnections: edges.filter((e) => !committedPairs.has(pairKeyOf(e.source, e.target))).length,
       failedLookups: enriched.filter((b) => !b.enriched).length,
+      // Kept edges are the committed objects themselves, so what is left came from Claude
+      cutOff: truncated ? edges.filter((e) => !committedEdges.has(e)).length : undefined,
     };
   }, []);
 

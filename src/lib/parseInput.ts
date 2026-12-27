@@ -2,15 +2,17 @@ import Papa from "papaparse";
 import { Book, RawGoodreadsRow } from "./types";
 import { nanoid } from "./nanoid";
 
-export function parseGoodreadsCSV(csvText: string): Book[] {
+/** `skipped` counts the malformed rows left out, whose columns may not line up with the header */
+export function parseGoodreadsCSV(csvText: string): { books: Book[]; skipped: number } {
   const result = Papa.parse<RawGoodreadsRow>(csvText, {
     header: true,
     skipEmptyLines: true,
     transformHeader: (h) => h.trim(),
   });
 
-  return result.data
-    .filter((row) => row.Title?.trim())
+  const malformed = new Set(result.errors.flatMap((e) => (e.row === undefined ? [] : [e.row])));
+  const books = result.data
+    .filter((row, i) => !malformed.has(i) && row.Title?.trim())
     .map((row) => {
       const shelvesRaw = row["Bookshelves"] ?? "";
       const shelves = shelvesRaw
@@ -23,6 +25,7 @@ export function parseGoodreadsCSV(csvText: string): Book[] {
 
       return {
         id: nanoid(),
+        goodreadsId: row["Book Id"]?.trim() || undefined,
         title: row["Title"].trim(),
         author: row["Author"]?.trim() ?? "",
         rating: rating > 0 ? rating : undefined,
@@ -34,6 +37,7 @@ export function parseGoodreadsCSV(csvText: string): Book[] {
         enriched: false,
       } satisfies Book;
     });
+  return { books, skipped: malformed.size };
 }
 
 interface LibraryEntry {

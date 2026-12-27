@@ -5,16 +5,18 @@ import { parseGoodreadsCSV } from "@/lib/parseInput";
 import { Book } from "@/lib/types";
 
 interface Props {
-  onBooks: (books: Book[]) => void;
+  onBooks: (books: Book[], skipped: number) => void;
 }
 
 export default function CSVDropzone({ onBooks }: Props) {
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState(0);
 
   const processFile = useCallback(
     (file: File) => {
       setError(null);
+      setSkipped(0);
       if (!file.name.toLowerCase().endsWith(".csv")) {
         setError("Please upload a .csv file exported from Goodreads.");
         return;
@@ -23,12 +25,13 @@ export default function CSVDropzone({ onBooks }: Props) {
       reader.onload = (e) => {
         try {
           const text = e.target?.result as string;
-          const books = parseGoodreadsCSV(text);
+          const { books, skipped } = parseGoodreadsCSV(text);
+          setSkipped(skipped);
           if (books.length === 0) {
             setError("No books found — make sure this is a Goodreads export CSV.");
             return;
           }
-          onBooks(books);
+          onBooks(books, skipped);
         } catch {
           setError("Failed to parse CSV. Make sure it's a Goodreads export.");
         }
@@ -74,6 +77,9 @@ export default function CSVDropzone({ onBooks }: Props) {
           Goodreads → My Books → Export
         </p>
       </div>
+      {skipped > 0 && (
+        <p className="text-sm text-amber-300/80">{skipped} rows couldn&apos;t be read and were skipped.</p>
+      )}
       {error && <p className="text-sm text-red-400">{error}</p>}
     </div>
   );

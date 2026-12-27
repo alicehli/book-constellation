@@ -70,6 +70,11 @@ export default function SyncControl({ onSync, syncing, disabled, onSyncingChange
             {result.added} added, {result.matched} matched, {result.removed.length} removed,{" "}
             {result.newConnections} new connections.
           </p>
+          {result.cutOff !== undefined && (
+            <p className="text-amber-300/80">
+              Claude&apos;s answer was cut off: {result.cutOff} connections kept. Sync again to fill in the rest.
+            </p>
+          )}
           {result.removed.length > 0 && (
             <p className="text-xs text-white/40">Removed: {result.removed.join("; ")}</p>
           )}

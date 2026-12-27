@@ -78,16 +78,15 @@ async function normalizeShelfNames(shelves: string[]): Promise<Map<string, strin
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ shelves }),
     });
+    if (!res.ok) throw new Error(`status ${res.status}`);
     const data = await res.json() as { mapping: Record<string, string[]> };
     _shelfCacheMap = new Map(Object.entries(data.mapping));
     _shelfCacheKey = key;
+    return _shelfCacheMap;
   } catch (err) {
     console.warn("Shelf normalisation unavailable, shelfTokens will be empty:", err);
-    _shelfCacheMap = new Map();
-    _shelfCacheKey = key;
+    return new Map();
   }
-
-  return _shelfCacheMap;
 }
 
 // ─── Public API ──────────────────────────────────────────────────────────────
