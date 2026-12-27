@@ -6,12 +6,15 @@ import BookGraph from "./BookGraph";
 import BookSidebar, { type SimilarBook } from "./BookSidebar";
 import GraphLegend from "./GraphLegend";
 import SearchBar from "./SearchBar";
+import Timeline from "./Timeline";
 import { useBooks } from "@/hooks/useBooks";
 import { useGraph } from "@/hooks/useGraph";
+import { useTimeline } from "@/hooks/useTimeline";
 import type { AnalyzerEdge } from "@/lib/analyzer";
 import { linkEndId } from "@/lib/buildGraph";
 import { bookSlugs, shortTitle } from "@/lib/format";
 import { bookPageTitle, bookPath, SITE_TITLE, SITE_URL } from "@/lib/site";
+import { isRead } from "@/lib/normalize";
 import { Book } from "@/lib/types";
 
 function downloadLibrary(books: Book[], edges: AnalyzerEdge[]) {
@@ -54,6 +57,8 @@ export default function GraphView({ initialSlug }: Props) {
   // De-duplicated books actually on the graph (search shouldn't list duplicates)
   const graphBooks = useMemo(() => graphData.nodes.map((n) => n.book), [graphData.nodes]);
 
+  const { frame: timelineFrame, play: playTimeline, stop: stopTimeline } = useTimeline(graphBooks);
+
   const slugs = useMemo(() => bookSlugs(graphBooks), [graphBooks]);
   const bookAt = useCallback(
     (slug: string | undefined) => graphBooks.find((b) => slug !== undefined && slugs.get(b.id) === slug) ?? null,
@@ -84,6 +89,7 @@ export default function GraphView({ initialSlug }: Props) {
 
   /** Every selection goes through here, so the URL, tab title and sidebar stay together */
   const select = useCallback((book: Book | null) => {
+    stopTimeline(); // the book may not be on show yet
     setSelection(book);
     if (book && readOnly) {
       setIntroSeen(true);
@@ -96,7 +102,7 @@ export default function GraphView({ initialSlug }: Props) {
     const path = slug ? bookPath(slug) : "/";
     if (window.location.pathname !== path) window.history.pushState(null, "", path);
     document.title = book ? bookPageTitle(shortTitle(book.title)) : SITE_TITLE;
-  }, [readOnly, slugs]);
+  }, [readOnly, slugs, stopTimeline]);
 
   const handleBookClick = useCallback(
     (book: Book) => select(book.id === focusedNodeId ? null : book),
@@ -104,8 +110,20 @@ export default function GraphView({ initialSlug }: Props) {
   );
   const clearSelection = useCallback(() => select(null), [select]);
 
+  const handlePlay = () => {
+    clearSelection();
+    playTimeline();
+  };
+
+  const surprises = useMemo(() => graphBooks.filter((b) => isRead(b) && b.review), [graphBooks]);
+  const surprise = () => {
+    const others = surprises.filter((b) => b.id !== focusedNodeId);
+    if (others.length > 0) select(others[Math.floor(Math.random() * others.length)]);
+  };
+
   const showBookInUrl = useEffectEvent(() => {
     const book = bookAt(window.location.pathname.match(/^\/book\/([^/]+)/)?.[1]);
+    stopTimeline();
     setSelection(book);
     document.title = book ? bookPageTitle(shortTitle(book.title)) : SITE_TITLE;
   });
@@ -188,6 +206,7 @@ export default function GraphView({ initialSlug }: Props) {
           data={graphData}
           focusedNodeId={focusedNodeId}
           showLabels={showLabels}
+          timelineFrame={timelineFrame}
           onBookClick={handleBookClick}
           onBackgroundClick={clearSelection}
         />
@@ -280,12 +299,17 @@ export default function GraphView({ initialSlug }: Props) {
         onBookClick={handleBookClick}
       />
 
+      <div className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 flex gap-2">
+        <Timeline frame={timelineFrame} onPlay={handlePlay} onStop={stopTimeline} className={HUD_BUTTON} />
+        {surprises.length > 0 && <button onClick={surprise} className={HUD_BUTTON}>Surprise me</button>}
+      </div>
+
       {/* Legend */}
       <GraphLegend />
 
       {/* No connections hint */}
       {graphData.links.length === 0 && graphData.nodes.length > 0 && !analyzing && !analysisError && (
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 text-xs text-white/25 text-center">
+        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 text-xs text-white/25 text-center">
           No connections yet — books need shared genres to link.
         </div>
       )}

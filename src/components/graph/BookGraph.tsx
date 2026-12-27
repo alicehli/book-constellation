@@ -7,6 +7,7 @@ import { forceCollide, forceX, forceY } from "d3-force";
 import { Book, GraphData, GraphLink, GraphNode, NodeShape } from "@/lib/types";
 import { linkEndId, nodeRadius } from "@/lib/buildGraph";
 import { createStarfieldPainter } from "@/lib/starfield";
+import type { TimelineFrame } from "@/hooks/useTimeline";
 import { useMotionAllowed } from "@/hooks/useMotionAllowed";
 import { useWindowSize } from "@/hooks/useWindowSize";
 import EdgeTooltip from "./EdgeTooltip";
@@ -17,6 +18,8 @@ interface Props {
   data: GraphData;
   focusedNodeId?: string | null;
   showLabels: boolean;
+  /** While the timeline plays, the books on show */
+  timelineFrame: TimelineFrame | null;
   onBookClick: (book: Book) => void;
   onBackgroundClick: () => void;
 }
@@ -110,7 +113,7 @@ const BRIGHT_LINK_OPACITY   = 0.90;
 const DEFAULT_LINK_COLOR    = "rgba(180,215,255,0.12)";
 const DEFAULT_LINK_COLOR_DIM = `rgba(148,163,184,${DIM_OPACITY})`;
 
-export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick, onBackgroundClick }: Props) {
+export default function BookGraph({ data, focusedNodeId, showLabels, timelineFrame, onBookClick, onBackgroundClick }: Props) {
   const fgRef = useRef<ForceGraphMethods | undefined>(undefined);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [edgeTooltip, setEdgeTooltip] = useState<{ link: GraphLink; x: number; y: number; focusedNodeId: string | null } | null>(null);
@@ -146,6 +149,21 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     const inFit = (n: object) => allConnectedIds.size === 0 || allConnectedIds.has((n as GraphNode).id);
     fgRef.current?.zoomToFit(durationMs, getFitPadding(), inFit);
   }, [allConnectedIds]);
+
+  const visibleIds = timelineFrame?.visibleIds;
+  const isPlaying = timelineFrame !== null;
+  const nodeVisibility = useCallback(
+    (node: object) => !visibleIds || visibleIds.has((node as GraphNode).id),
+    [visibleIds]
+  );
+  const linkVisibility = useCallback((link: object) => {
+    const { source, target } = link as GraphLink;
+    return !visibleIds || (visibleIds.has(linkEndId(source)) && visibleIds.has(linkEndId(target)));
+  }, [visibleIds]);
+
+  useEffect(() => {
+    if (isPlaying) fitAll(600); // the view may be zoomed in on a corner that stays empty
+  }, [isPlaying, fitAll]);
 
   // Connected components (for nebula glows) via union-find
   const clusterGroups = useMemo(() => {
@@ -269,7 +287,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
       if (clusterIds.length < 3) continue; // skip tiny clusters
       const nodes = clusterIds
         .map((id) => nodeMap.get(id))
-        .filter((n): n is GraphNode => n != null && n.x != null && n.y != null);
+        .filter((n): n is GraphNode => n != null && n.x != null && n.y != null && nodeVisibility(n));
       if (nodes.length < 3) continue;
 
       const cx = nodes.reduce((s, n) => s + n.x!, 0) / nodes.length;
@@ -292,7 +310,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
       ctx.fill();
     }
     ctx.restore();
-  }, [clusterGroups, nodeMap, paintStarfield]);
+  }, [clusterGroups, nodeMap, paintStarfield, nodeVisibility]);
 
   const nodeCanvasObject = useCallback(
     (node: object, ctx: CanvasRenderingContext2D, globalScale: number) => {
@@ -390,6 +408,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
     let nearest: GraphNode | undefined;
     let nearestDistance = Infinity;
     for (const node of data.nodes) {
+      if (!nodeVisibility(node)) continue;
       const distance = Math.hypot((node.x ?? Infinity) - x, (node.y ?? Infinity) - y);
       if (distance < nearestDistance && distance <= Math.max(reach, nodeRadius(node.val, node.book.rating))) {
         nearest = node;
@@ -397,7 +416,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
       }
     }
     return nearest;
-  }, [data.nodes]);
+  }, [data.nodes, nodeVisibility]);
 
   const handleNodeClick = useCallback((node: object, event: MouseEvent) => {
     onBookClick((tappedNode(event) ?? (node as GraphNode)).book);
@@ -474,6 +493,8 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
           height={height}
           nodeId="id"
           nodeVal="val"
+          nodeVisibility={nodeVisibility}
+          linkVisibility={linkVisibility}
           nodeCanvasObject={nodeCanvasObject}
           nodeCanvasObjectMode={() => "replace"}
           nodePointerAreaPaint={nodePointerAreaPaint}
@@ -491,7 +512,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, onBookClick
           onRenderFramePre={onRenderFramePre}
           onEngineTick={handleEngineTick}
           onEngineStop={handleEngineStop}
-          autoPauseRedraw={!motionAllowed} // twinkling needs a redraw every frame, even once the layout settles
+          autoPauseRedraw={!motionAllowed && !isPlaying} // twinkling needs a redraw every frame, even once the layout settles
           linkHoverPrecision={1} // extra width of a line's hit area; wider ones swallow taps meant for stars
           onZoom={() => setEdgeTooltip(null)}
           onZoomEnd={handleZoomEnd}
