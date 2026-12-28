@@ -32,7 +32,7 @@ function downloadLibrary(books: Book[], edges: AnalyzerEdge[]) {
 const HUD_BUTTON =
   "px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/8 text-xs text-white/40 hover:text-white/70 hover:border-white/20 transition-colors";
 
-/** Pixels the poster view's title and key cover */
+/** Pixels kept for the poster view's title and key. The fit's padding clears the last caption line; a taller top lets a stray pair into the frame at 1080x1350. */
 const POSTER_INSETS = { top: 90, bottom: POSTER_KEY_HEIGHT };
 
 const INTRO_SEEN_KEY = "bookgraph-intro-seen";
@@ -237,8 +237,9 @@ export default function GraphView({ syncUrl = true }: Props) {
           <div className="absolute top-7 inset-x-0 z-20 text-center">
             <h1 className="text-2xl font-semibold text-white/90">Every book I&apos;ve read, as a galaxy</h1>
             <p className="mt-1.5 text-sm text-white/60">
-              {graphBooks.filter(isRead).length} books read · {graphData.links.length} links · a line = shared themes found by Claude · data: Goodreads + Google Books
+              {graphBooks.filter(isRead).length} books read · {graphData.links.length} links · lines represent shared themes
             </p>
+            <p className="mt-1 text-sm text-white/60">data: Goodreads + Google Books</p>
           </div>
           <PosterKey />
         </>
