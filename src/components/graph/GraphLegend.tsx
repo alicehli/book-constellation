@@ -104,7 +104,7 @@ export function PosterKey() {
         {RATING_TIERS.map(({ shape, label }) => (
           <span key={shape} className="flex items-center gap-2">{GLYPHS[shape]}{label}</span>
         ))}
-        <span>soft glow = I wrote a review</span>
+        <span>soft glow = has a personal review</span>
       </div>
       <div className="grid grid-cols-5 gap-x-4 gap-y-1.5">
         {GENRES.map(({ label, color }) => (
