@@ -94,3 +94,27 @@ export default function GraphLegend() {
     </div>
   );
 }
+
+export const POSTER_KEY_HEIGHT = 210;
+
+/** The key as a strip along the bottom, for the poster view */
+export function PosterKey() {
+  return (
+    <div className="absolute bottom-0 inset-x-0 z-20 px-12 pt-3 text-white/75" style={{ height: POSTER_KEY_HEIGHT }}>
+      <div className="flex justify-center gap-8 text-sm mb-4">
+        {RATING_TIERS.map(({ shape, label }) => (
+          <span key={shape} className="flex items-center gap-2">{GLYPHS[shape]}{label}</span>
+        ))}
+        <span>soft glow = I wrote a review</span>
+      </div>
+      <div className="grid grid-cols-5 gap-x-4 gap-y-1.5">
+        {GENRES.map(({ label, color }) => (
+          <span key={label} className="flex items-center gap-2 text-[13px] whitespace-nowrap">
+            <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: color }} />
+            {label}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

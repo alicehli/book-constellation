@@ -36,3 +36,22 @@ The book list comes from Goodreads by way of [alicehli.com](https://www.alicehli
 3. Here, run `npm run dev`, open http://localhost:3000 and press **Sync from alicehli.com**. `New books only` keeps the current connections and adds some for newly read books and read books that have none; `Rebuild all` replaces every connection.
 4. Open the graph and press **Export JSON**.
 5. Move the download to `public/alice-library.json`, commit and push.
+
+## Posting to r/dataisbeautiful
+
+1. Post on a Monday, US Eastern. The subreddit allows personal data only then.
+2. Open [aliceinstories.com/?poster](https://aliceinstories.com/?poster), which swaps the controls for a title, a caption and a key. In the browser's device toolbar set the size to 1080x1350 and the device pixel ratio to 2, wait 10 seconds, then capture a screenshot.
+3. Start the title with `[OC]`.
+4. Post the first comment right away. Posts whose first comment does not name the data source and the tools get removed.
+
+```text
+Data: my Goodreads export (every book I've marked as read, with my ratings and reviews), plus genres from the Google Books API.
+
+Tools: Next.js and react-force-graph for the drawing, and Claude Sonnet 4.6 to find the links.
+
+How to read it: each star is a book I've read. A line joins two books that share themes. Colour is genre, shape is my rating, and a soft glow means I wrote a review. The coloured stars around the edge with no lines are books that share no strong theme with another. The faint dots in the background are books I want to read.
+
+Interactive version: https://aliceinstories.com
+```
+
+A recording of **Play the timeline** can go in the comments.

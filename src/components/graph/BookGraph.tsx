@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { ForceGraphMethods } from "react-force-graph-2d";
-import { forceCollide, forceX, forceY } from "d3-force";
+import { forceCollide, forceRadial, forceX, forceY, type ForceRadial } from "d3-force";
 import { Book, GraphData, GraphLink, GraphNode, NodeShape } from "@/lib/types";
-import { linkEndId, nodeRadius } from "@/lib/buildGraph";
+import { drawnRadius, linkEndId, nodeRadius } from "@/lib/buildGraph";
 import { createStarfieldPainter } from "@/lib/starfield";
 import type { TimelineFrame } from "@/hooks/useTimeline";
 import { useMotionAllowed } from "@/hooks/useMotionAllowed";
@@ -18,6 +18,8 @@ interface Props {
   data: GraphData;
   focusedNodeId?: string | null;
   showLabels: boolean;
+  /** Poster view: the pixels its title and key cover, which the fit keeps clear */
+  poster?: { top: number; bottom: number };
   /** While the timeline plays, the books on show */
   timelineFrame: TimelineFrame | null;
   onBookClick: (book: Book) => void;
@@ -26,6 +28,7 @@ interface Props {
 
 const DIM_OPACITY = 0.08;
 const FOCUS_ZOOM = 4;
+const MAX_ZOOM = 12;
 /** Radius in screen pixels that a fingertip can hit */
 const TOUCH_RADIUS_PX = 10;
 
@@ -33,10 +36,10 @@ const TOUCH_RADIUS_PX = 10;
 const mousePointer = typeof window === "undefined" ? null : window.matchMedia("(hover: hover) and (pointer: fine)");
 const hasMouse = () => mousePointer?.matches ?? true;
 
-// Padding so the constellation fills ~65% of the smaller viewport dimension
+// Padding on each side of the fitted galaxy, 6% of the smaller viewport dimension
 function getFitPadding(): number {
   if (typeof window === "undefined") return 100;
-  return Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.15);
+  return Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.06);
 }
 
 function traceStar(ctx: CanvasRenderingContext2D, x: number, y: number, outerR: number) {
@@ -113,7 +116,7 @@ const BRIGHT_LINK_OPACITY   = 0.90;
 const DEFAULT_LINK_COLOR    = "rgba(180,215,255,0.12)";
 const DEFAULT_LINK_COLOR_DIM = `rgba(148,163,184,${DIM_OPACITY})`;
 
-export default function BookGraph({ data, focusedNodeId, showLabels, timelineFrame, onBookClick, onBackgroundClick }: Props) {
+export default function BookGraph({ data, focusedNodeId, showLabels, poster, timelineFrame, onBookClick, onBackgroundClick }: Props) {
   const fgRef = useRef<ForceGraphMethods | undefined>(undefined);
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const [edgeTooltip, setEdgeTooltip] = useState<{ link: GraphLink; x: number; y: number; focusedNodeId: string | null } | null>(null);
@@ -144,28 +147,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
     return ids;
   }, [data.links]);
 
-  const fitAll = useCallback((durationMs: number) => {
-    // Unconnected stars drift far out and would shrink the constellation, so they count only when alone
-    const inFit = (n: object) => allConnectedIds.size === 0 || allConnectedIds.has((n as GraphNode).id);
-    fgRef.current?.zoomToFit(durationMs, getFitPadding(), inFit);
-  }, [allConnectedIds]);
-
-  const visibleIds = timelineFrame?.visibleIds;
-  const isPlaying = timelineFrame !== null;
-  const nodeVisibility = useCallback(
-    (node: object) => !visibleIds || visibleIds.has((node as GraphNode).id),
-    [visibleIds]
-  );
-  const linkVisibility = useCallback((link: object) => {
-    const { source, target } = link as GraphLink;
-    return !visibleIds || (visibleIds.has(linkEndId(source)) && visibleIds.has(linkEndId(target)));
-  }, [visibleIds]);
-
-  useEffect(() => {
-    if (isPlaying) fitAll(600); // the view may be zoomed in on a corner that stays empty
-  }, [isPlaying, fitAll]);
-
-  // Connected components (for nebula glows) via union-find
+  // Connected components (for nebula glows and the fit) via union-find
   const clusterGroups = useMemo(() => {
     const parent = new Map<string, string>();
     const root = (id: string): string => {
@@ -184,6 +166,48 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
     }
     return [...groups.values()];
   }, [data.links, allConnectedIds]);
+
+  // The galaxy proper: stray pairs far from it count only when there is nothing bigger
+  const mainIds = useMemo(() => {
+    const big = clusterGroups.filter((ids) => ids.length >= 3);
+    return new Set((big.length > 0 ? big : clusterGroups).flat());
+  }, [clusterGroups]);
+
+  const fitAll = useCallback((durationMs: number) => {
+    const fg = fgRef.current;
+    // To-read books drift far out and would shrink the galaxy, so they count only when nothing is linked
+    const box = fg?.getGraphBbox((n) => {
+      const node = n as GraphNode;
+      return mainIds.size === 0 || mainIds.has(node.id) || node.drifter;
+    });
+    if (!fg || !box) return;
+    // zoomToFit cannot leave room for the poster's title and key
+    const { top, bottom } = poster ?? { top: 0, bottom: 0 };
+    const padding = 2 * getFitPadding();
+    const zoom = Math.min(
+      (window.innerWidth - padding) / (box.x[1] - box.x[0]),
+      (window.innerHeight - top - bottom - padding) / (box.y[1] - box.y[0]),
+      MAX_ZOOM,
+    );
+    const centerY = (box.y[0] + box.y[1]) / 2 + (bottom - top) / 2 / zoom;
+    fg.centerAt((box.x[0] + box.x[1]) / 2, centerY, durationMs);
+    fg.zoom(zoom, durationMs);
+  }, [mainIds, poster]);
+
+  const visibleIds = timelineFrame?.visibleIds;
+  const isPlaying = timelineFrame !== null;
+  const nodeVisibility = useCallback(
+    (node: object) => !visibleIds || visibleIds.has((node as GraphNode).id),
+    [visibleIds]
+  );
+  const linkVisibility = useCallback((link: object) => {
+    const { source, target } = link as GraphLink;
+    return !visibleIds || (visibleIds.has(linkEndId(source)) && visibleIds.has(linkEndId(target)));
+  }, [visibleIds]);
+
+  useEffect(() => {
+    if (isPlaying) fitAll(600); // the view may be zoomed in on a corner that stays empty
+  }, [isPlaying, fitAll]);
 
   const nodeMap = useMemo(() => new Map(data.nodes.map((n) => [n.id, n])), [data.nodes]);
 
@@ -210,7 +234,18 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
   const forcesConfiguredForRef = useRef(-1);
   const handleEngineTick = useCallback(() => {
     const fg = fgRef.current;
-    if (!fg || forcesConfiguredForRef.current === data.nodes.length) return;
+    if (!fg) return;
+    if (forcesConfiguredForRef.current === data.nodes.length) {
+      // Follow the galaxy as it settles. The 90th percentile keeps one long arm from pushing the band out.
+      const stars = data.nodes.filter((n) => mainIds.has(n.id));
+      if (stars.length === 0) return;
+      const cx = stars.reduce((s, n) => s + n.x!, 0) / stars.length;
+      const cy = stars.reduce((s, n) => s + n.y!, 0) / stars.length;
+      const distances = stars.map((n) => Math.hypot(n.x! - cx, n.y! - cy)).sort((a, b) => a - b);
+      const band = fg.d3Force("drifters") as unknown as ForceRadial<GraphNode> | undefined;
+      band?.radius(distances[Math.floor(distances.length * 0.9)]).x(cx).y(cy);
+      return;
+    }
     forcesConfiguredForRef.current = data.nodes.length;
     fg.d3Force("charge")?.strength(-840);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -223,10 +258,13 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
       })
     );
     // Gentle gravity — keeps background stars from drifting too far from the constellation
-    fg.d3Force("x", forceX(0).strength(0.04));
-    fg.d3Force("y", forceY(0).strength(0.04));
+    const gravity = (node: object) => ((node as GraphNode).drifter ? 0 : 0.04);
+    fg.d3Force("x", forceX(0).strength(gravity));
+    fg.d3Force("y", forceY(0).strength(gravity));
+    // In place before the first engine stop, which centres the view only once
+    fg.d3Force("drifters", forceRadial(0).strength((node) => ((node as GraphNode).drifter ? 0.3 : 0)));
     fg.d3ReheatSimulation();
-  }, [data.nodes.length]);
+  }, [data.nodes, mainIds]);
 
   // Pan + zoom to focused node; zoom back out when deselected (mouse only)
   useEffect(() => {
@@ -317,14 +355,14 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
       const n = node as GraphNode;
       const x = n.x ?? 0;
       const y = n.y ?? 0;
-      const radius = nodeRadius(n.val, n.book.rating);
+      const radius = drawnRadius(n);
 
       const isActive = activeId === n.id;
       const isFocused = focusedNodeId === n.id;
       const isDimmed = activeId !== null && !connectedIds.has(n.id);
 
-      // Background stars: unconnected nodes drawn as simple varied-brightness dots
-      if (!allConnectedIds.has(n.id)) {
+      // Background stars: unlinked books other than drifters, drawn as simple varied-brightness dots
+      if (!allConnectedIds.has(n.id) && !n.drifter) {
         const { r: starR, opacity: starOpacity } = starProps(n.id);
         ctx.globalAlpha = isActive ? 1 : isDimmed ? DIM_OPACITY : starOpacity;
         ctx.shadowBlur = 0;
@@ -339,7 +377,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
 
       ctx.globalAlpha = isDimmed ? DIM_OPACITY : 1;
 
-      // Twinkle: connected nodes breathe between 0.85–1.0 opacity, each at its own pace
+      // Twinkle: stars breathe between 0.85–1.0 opacity, each at its own pace
       if (!isDimmed) {
         const t = motionAllowed ? (Math.sin(Date.now() / 3500 + n.phase) + 1) / 2 : 1;
         ctx.globalAlpha = 0.85 + 0.15 * t;
@@ -377,8 +415,8 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
 
       ctx.shadowBlur = 0;
 
-      // showLabels=true → always show for connected nodes; false → only on hover or deep zoom
-      const showLabel = isActive || (n.val > 0 && (showLabels || globalScale > 2));
+      // showLabels=true → always show; false → only on hover or deep zoom
+      const showLabel = isActive || showLabels || globalScale > 2;
       if (showLabel) drawLabel(ctx, n.label, x, y + radius, globalScale, isDimmed);
 
       ctx.globalAlpha = 1;
@@ -410,7 +448,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
     for (const node of data.nodes) {
       if (!nodeVisibility(node)) continue;
       const distance = Math.hypot((node.x ?? Infinity) - x, (node.y ?? Infinity) - y);
-      if (distance < nearestDistance && distance <= Math.max(reach, nodeRadius(node.val, node.book.rating))) {
+      if (distance < nearestDistance && distance <= Math.max(reach, drawnRadius(node))) {
         nearest = node;
         nearestDistance = distance;
       }
@@ -460,8 +498,8 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
       const n = node as GraphNode;
       const x = n.x ?? 0;
       const y = n.y ?? 0;
-      const drawnRadius = allConnectedIds.has(n.id) ? nodeRadius(n.val, n.book.rating) : starProps(n.id).r;
-      const r = Math.max(drawnRadius, 8);
+      const isStar = allConnectedIds.has(n.id) || n.drifter;
+      const r = Math.max(isStar ? drawnRadius(n) : starProps(n.id).r, 8);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, 2 * Math.PI);
       ctx.fillStyle = color;
@@ -521,7 +559,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
           onLinkClick={handleLinkClick}
           onBackgroundClick={handleBgClick}
           minZoom={minZoomLevel}
-          maxZoom={12}
+          maxZoom={MAX_ZOOM}
           cooldownTicks={120}
           d3AlphaDecay={0.015}
           d3VelocityDecay={0.3}
@@ -534,16 +572,18 @@ export default function BookGraph({ data, focusedNodeId, showLabels, timelineFra
       />
 
       {/* Zoom-to-fit button — bottom-left, touch-friendly */}
-      <button
-        onClick={() => fitAll(600)}
-        title="Fit all"
-        aria-label="Zoom to fit"
-        className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-[calc(1rem+env(safe-area-inset-left))] z-20 w-10 h-10 flex items-center justify-center rounded-xl bg-white/[0.06] border border-white/10 text-white/35 hover:text-white/70 hover:border-white/20 active:bg-white/10 transition-colors touch-manipulation"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M3 9V3h6M3 3l6 6M21 9V3h-6M21 3l-6 6M3 15v6h6M3 21l6-6M21 15v6h-6M21 21l-6-6" />
-        </svg>
-      </button>
+      {!poster && (
+        <button
+          onClick={() => fitAll(600)}
+          title="Fit all"
+          aria-label="Zoom to fit"
+          className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-[calc(1rem+env(safe-area-inset-left))] z-20 w-10 h-10 flex items-center justify-center rounded-xl bg-white/[0.06] border border-white/10 text-white/35 hover:text-white/70 hover:border-white/20 active:bg-white/10 transition-colors touch-manipulation"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 9V3h6M3 3l6 6M21 9V3h-6M21 3l-6 6M3 15v6h6M3 21l6-6M21 15v6h-6M21 21l-6-6" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 }

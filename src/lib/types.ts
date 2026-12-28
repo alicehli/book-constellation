@@ -49,6 +49,7 @@ export interface GraphNode {
   shape: NodeShape; // from RATING_TIERS
   phase: number; // where in its twinkle the star starts, in radians
   label: string; // drawn below the star
+  drifter: boolean; // a read book with no links, held at the galaxy's edge
   // force-graph internals (populated at runtime)
   x?: number;
   y?: number;

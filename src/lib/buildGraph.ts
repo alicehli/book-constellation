@@ -1,6 +1,7 @@
 import { Book, GraphData, GraphLink, GraphNode, NodeShape } from "./types";
 import type { AnalyzerEdge } from "./analyzer";
 import { shortTitle } from "./format";
+import { isRead } from "./normalize";
 import { MAX_SCORE_LOCAL } from "./tfidf";
 
 // ─── Genres ─────────────────────────────────────────────────────────────────
@@ -104,6 +105,13 @@ export function nodeRadius(degree: number, rating: number | undefined): number {
   return (BASE + Math.log(1 + degree) * 8) * ratingFactor * 0.75;
 }
 
+const STAR_SCALE = 2;
+
+/** Stars draw larger than the nodeRadius the layout spaces them by; a drifter draws as if it had one link. */
+export function drawnRadius(node: GraphNode): number {
+  return nodeRadius(node.drifter ? 1 : node.val, node.book.rating) * STAR_SCALE;
+}
+
 // ─── Graph builder ───────────────────────────────────────────────────────────
 
 /** A link's end is an id until force-graph swaps in the node itself */
@@ -131,6 +139,7 @@ export function buildGraph(books: Book[], edges: AnalyzerEdge[]): GraphData {
       shape: nodeShape(book.rating),
       phase: twinklePhase(book.id),
       label: shortTitle(book.title),
+      drifter: valid.length > 0 && deg === 0 && isRead(book), // with no links at all there is no galaxy to sit around
     };
   });
 

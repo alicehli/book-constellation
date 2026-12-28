@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import BookGraph from "./BookGraph";
 import BookSidebar, { type SimilarBook } from "./BookSidebar";
-import GraphLegend from "./GraphLegend";
+import GraphLegend, { POSTER_KEY_HEIGHT, PosterKey } from "./GraphLegend";
 import SearchBar from "./SearchBar";
 import Timeline from "./Timeline";
 import { useBooks } from "@/hooks/useBooks";
@@ -32,6 +32,9 @@ function downloadLibrary(books: Book[], edges: AnalyzerEdge[]) {
 const HUD_BUTTON =
   "px-3 py-1.5 rounded-lg bg-white/[0.04] border border-white/8 text-xs text-white/40 hover:text-white/70 hover:border-white/20 transition-colors";
 
+/** Pixels the poster view's title and key cover */
+const POSTER_INSETS = { top: 90, bottom: POSTER_KEY_HEIGHT };
+
 const INTRO_SEEN_KEY = "bookgraph-intro-seen";
 
 function wasIntroSeen(): boolean {
@@ -54,6 +57,8 @@ export default function GraphView({ syncUrl = true }: Props) {
   const [unlinked, setUnlinked] = useState<{ book: Book; pathname: string } | null>(null);
   // Read during server rendering too, but shown only once the library has loaded in the browser
   const [introSeen, setIntroSeen] = useState(() => typeof window !== "undefined" && wasIntroSeen());
+  // `/?poster` swaps the controls for a title and key, for screenshots
+  const [isPoster] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).has("poster"));
   const [showLabels, setShowLabels] = useState(false);
 
   const { graphData, analyzing, edges, error: analysisError, retry: retryAnalysis } = useGraph(books, precomputedEdges);
@@ -201,6 +206,7 @@ export default function GraphView({ syncUrl = true }: Props) {
           data={graphData}
           focusedNodeId={focusedNodeId}
           showLabels={showLabels}
+          poster={isPoster ? POSTER_INSETS : undefined}
           timelineFrame={timelineFrame}
           onBookClick={handleBookClick}
           onBackgroundClick={clearSelection}
@@ -226,64 +232,78 @@ export default function GraphView({ syncUrl = true }: Props) {
         </div>
       )}
 
+      {isPoster && (
+        <>
+          <div className="absolute top-7 inset-x-0 z-20 text-center">
+            <h1 className="text-2xl font-semibold text-white/90">Every book I&apos;ve read, as a galaxy</h1>
+            <p className="mt-1.5 text-sm text-white/60">
+              {graphBooks.filter(isRead).length} books read · {graphData.links.length} links · a line = shared themes found by Claude · data: Goodreads + Google Books
+            </p>
+          </div>
+          <PosterKey />
+        </>
+      )}
+
       {/* Top-left HUD */}
-      <div className="absolute top-[calc(1rem+env(safe-area-inset-top))] left-[calc(1rem+env(safe-area-inset-left))] right-4 z-20 flex items-center gap-3 flex-wrap pointer-events-none *:pointer-events-auto">
-        {readOnly ? (
-          <>
-            <h1 className="flex items-center gap-1.5 text-white/70 text-sm">
-              <span aria-hidden>🌌</span> {SITE_TITLE}
-            </h1>
-            <a href="https://www.alicehli.com" className="text-xs text-white/40 hover:text-white/70 underline underline-offset-2 transition-colors">
-              alicehli.com
-            </a>
-          </>
-        ) : (
-          <>
-            <button
-              onClick={() => router.push("/")}
-              className="flex items-center gap-1.5 text-white/30 hover:text-white/70 transition-colors text-sm"
-            >
-              <span>🌌</span> Book Constellation
-            </button>
-            <button onClick={() => router.push("/")} className={HUD_BUTTON}>
-              + Add books
-            </button>
-            <button
-              onClick={() => {
-                if (confirm("Clear your entire library? This cannot be undone.")) {
-                  clearLibrary();
-                  router.push("/");
-                }
-              }}
-              className={`${HUD_BUTTON} hover:text-red-400! hover:border-red-400/20!`}
-            >
-              Clear
-            </button>
-            <button
-              disabled={analyzing || edges.length === 0}
-              onClick={() => downloadLibrary(books, edges)}
-              className={`${HUD_BUTTON} disabled:opacity-30 disabled:cursor-not-allowed`}
-            >
-              Export JSON
-            </button>
-          </>
-        )}
-        <SearchBar books={graphBooks} onSelect={select} />
-        <button
-          onClick={() => setShowLabels((v) => !v)}
-          aria-pressed={showLabels}
-          className={showLabels
-            ? "px-3 py-1.5 rounded-lg border text-xs transition-colors bg-violet-900/40 border-violet-500/40 text-violet-300"
-            : HUD_BUTTON}
-        >
-          Labels
-        </button>
-        {readOnly && !introSeen && (
-          <p className="basis-full pointer-events-none! text-sm text-white/55">
-            Every book I&apos;ve read, as stars. Lines join books that share themes. Tap a star.
-          </p>
-        )}
-      </div>
+      {!isPoster && (
+        <div className="absolute top-[calc(1rem+env(safe-area-inset-top))] left-[calc(1rem+env(safe-area-inset-left))] right-4 z-20 flex items-center gap-3 flex-wrap pointer-events-none *:pointer-events-auto">
+          {readOnly ? (
+            <>
+              <h1 className="flex items-center gap-1.5 text-white/70 text-sm">
+                <span aria-hidden>🌌</span> {SITE_TITLE}
+              </h1>
+              <a href="https://www.alicehli.com" className="text-xs text-white/40 hover:text-white/70 underline underline-offset-2 transition-colors">
+                alicehli.com
+              </a>
+            </>
+          ) : (
+            <>
+              <button
+                onClick={() => router.push("/")}
+                className="flex items-center gap-1.5 text-white/30 hover:text-white/70 transition-colors text-sm"
+              >
+                <span>🌌</span> Book Constellation
+              </button>
+              <button onClick={() => router.push("/")} className={HUD_BUTTON}>
+                + Add books
+              </button>
+              <button
+                onClick={() => {
+                  if (confirm("Clear your entire library? This cannot be undone.")) {
+                    clearLibrary();
+                    router.push("/");
+                  }
+                }}
+                className={`${HUD_BUTTON} hover:text-red-400! hover:border-red-400/20!`}
+              >
+                Clear
+              </button>
+              <button
+                disabled={analyzing || edges.length === 0}
+                onClick={() => downloadLibrary(books, edges)}
+                className={`${HUD_BUTTON} disabled:opacity-30 disabled:cursor-not-allowed`}
+              >
+                Export JSON
+              </button>
+            </>
+          )}
+          <SearchBar books={graphBooks} onSelect={select} />
+          <button
+            onClick={() => setShowLabels((v) => !v)}
+            aria-pressed={showLabels}
+            className={showLabels
+              ? "px-3 py-1.5 rounded-lg border text-xs transition-colors bg-violet-900/40 border-violet-500/40 text-violet-300"
+              : HUD_BUTTON}
+          >
+            Labels
+          </button>
+          {readOnly && !introSeen && (
+            <p className="basis-full pointer-events-none! text-sm text-white/55">
+              Every book I&apos;ve read, as stars. Lines join books that share themes. Tap a star.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Sidebar */}
       <BookSidebar
@@ -294,13 +314,15 @@ export default function GraphView({ syncUrl = true }: Props) {
         onBookClick={handleBookClick}
       />
 
-      <div className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 flex gap-2">
-        <Timeline frame={timelineFrame} onPlay={handlePlay} onStop={stopTimeline} className={HUD_BUTTON} />
-        {surprises.length > 0 && <button onClick={surprise} className={HUD_BUTTON}>Surprise me</button>}
-      </div>
-
-      {/* Legend */}
-      <GraphLegend />
+      {!isPoster && (
+        <>
+          <div className="absolute bottom-[calc(1.25rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-20 flex gap-2">
+            <Timeline frame={timelineFrame} onPlay={handlePlay} onStop={stopTimeline} className={HUD_BUTTON} />
+            {surprises.length > 0 && <button onClick={surprise} className={HUD_BUTTON}>Surprise me</button>}
+          </div>
+          <GraphLegend />
+        </>
+      )}
 
       {/* No connections hint */}
       {graphData.links.length === 0 && graphData.nodes.length > 0 && !analyzing && !analysisError && (
