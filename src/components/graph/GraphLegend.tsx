@@ -97,7 +97,6 @@ export default function GraphLegend() {
 
 export const POSTER_KEY_HEIGHT = 210;
 
-/** The key as a strip along the bottom, for the poster view */
 export function PosterKey() {
   return (
     <div className="absolute bottom-0 inset-x-0 z-20 px-12 pt-3 text-white/75" style={{ height: POSTER_KEY_HEIGHT }}>

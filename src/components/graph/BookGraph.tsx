@@ -28,6 +28,7 @@ interface Props {
 
 const DIM_OPACITY = 0.08;
 const FOCUS_ZOOM = 4;
+const MIN_ZOOM = 0.01;
 const MAX_ZOOM = 12;
 /** Radius in screen pixels that a fingertip can hit */
 const TOUCH_RADIUS_PX = 10;
@@ -36,7 +37,6 @@ const TOUCH_RADIUS_PX = 10;
 const mousePointer = typeof window === "undefined" ? null : window.matchMedia("(hover: hover) and (pointer: fine)");
 const hasMouse = () => mousePointer?.matches ?? true;
 
-// Padding on each side of the fitted galaxy, 6% of the smaller viewport dimension
 function getFitPadding(): number {
   if (typeof window === "undefined") return 100;
   return Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.06);
@@ -54,6 +54,9 @@ function traceStar(ctx: CanvasRenderingContext2D, x: number, y: number, outerR: 
   }
   ctx.closePath();
 }
+
+/** Linked books and drifters draw as stars; the rest are background sky */
+const isStar = (node: GraphNode) => node.val > 0 || node.drifter;
 
 // Deterministic background star appearance — size and opacity vary per node
 function starProps(id: string): { r: number; opacity: number } {
@@ -123,7 +126,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, poster, tim
   const wasFocusedRef = useRef(false);
   const hasInitialFitRef = useRef(false);
   const [introOpaque, setIntroOpaque] = useState(true);
-  const [minZoomLevel, setMinZoomLevel] = useState(0.01);
+  const [minZoomLevel, setMinZoomLevel] = useState(MIN_ZOOM);
   const [paintStarfield] = useState(createStarfieldPainter);
   const motionAllowed = useMotionAllowed();
   const { width, height } = useWindowSize();
@@ -184,11 +187,12 @@ export default function BookGraph({ data, focusedNodeId, showLabels, poster, tim
     // zoomToFit cannot leave room for the poster's title and key
     const { top, bottom } = poster ?? { top: 0, bottom: 0 };
     const padding = 2 * getFitPadding();
-    const zoom = Math.min(
+    // A short window can leave no room between the title and key, which would make the zoom negative
+    const zoom = Math.max(MIN_ZOOM, Math.min(
       (window.innerWidth - padding) / (box.x[1] - box.x[0]),
       (window.innerHeight - top - bottom - padding) / (box.y[1] - box.y[0]),
       MAX_ZOOM,
-    );
+    ));
     const centerY = (box.y[0] + box.y[1]) / 2 + (bottom - top) / 2 / zoom;
     fg.centerAt((box.x[0] + box.x[1]) / 2, centerY, durationMs);
     fg.zoom(zoom, durationMs);
@@ -362,7 +366,7 @@ export default function BookGraph({ data, focusedNodeId, showLabels, poster, tim
       const isDimmed = activeId !== null && !connectedIds.has(n.id);
 
       // Background stars: unlinked books other than drifters, drawn as simple varied-brightness dots
-      if (!allConnectedIds.has(n.id) && !n.drifter) {
+      if (!isStar(n)) {
         const { r: starR, opacity: starOpacity } = starProps(n.id);
         ctx.globalAlpha = isActive ? 1 : isDimmed ? DIM_OPACITY : starOpacity;
         ctx.shadowBlur = 0;
@@ -415,13 +419,12 @@ export default function BookGraph({ data, focusedNodeId, showLabels, poster, tim
 
       ctx.shadowBlur = 0;
 
-      // showLabels=true → always show; false → only on hover or deep zoom
       const showLabel = isActive || showLabels || globalScale > 2;
       if (showLabel) drawLabel(ctx, n.label, x, y + radius, globalScale, isDimmed);
 
       ctx.globalAlpha = 1;
     },
-    [activeId, focusedNodeId, hoveredNodeId, showLabels, allConnectedIds, connectedIds, motionAllowed]
+    [activeId, focusedNodeId, hoveredNodeId, showLabels, connectedIds, motionAllowed]
   );
 
   const linkColor = useCallback(
@@ -498,14 +501,13 @@ export default function BookGraph({ data, focusedNodeId, showLabels, poster, tim
       const n = node as GraphNode;
       const x = n.x ?? 0;
       const y = n.y ?? 0;
-      const isStar = allConnectedIds.has(n.id) || n.drifter;
-      const r = Math.max(isStar ? drawnRadius(n) : starProps(n.id).r, 8);
+      const r = Math.max(isStar(n) ? drawnRadius(n) : starProps(n.id).r, 8);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, 2 * Math.PI);
       ctx.fillStyle = color;
       ctx.fill();
     },
-    [allConnectedIds]
+    []
   );
 
   // Focusing another book leaves the tooltip pointing at nothing
