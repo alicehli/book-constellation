@@ -10203,11 +10203,11 @@
       "goodreadsId": "55361205",
       "title": "A Promised Land",
       "author": "Barack Obama",
+      "dateRead": "2026-12-30",
       "shelves": [
-        "kobo-to-read",
-        "currently-reading"
+        "kobo-to-read"
       ],
-      "exclusiveShelf": "currently-reading",
+      "exclusiveShelf": "read",
       "subjects": [
         "Biography & Autobiography",
         "Presidents & Heads of State",
@@ -18327,6 +18327,363 @@
         "community-and-belonging",
         "grief-and-connection",
         "friendship-and-loyalty"
+      ]
+    },
+    {
+      "source": "vsqedbmjmotddhu6",
+      "target": "s012cdwfmotddhu7",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "adaptive-leadership",
+        "vulnerability-in-leadership",
+        "institutional-change"
+      ]
+    },
+    {
+      "source": "vsqedbmjmotddhu6",
+      "target": "aqv2d62hmotddhu7",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "political-leadership",
+        "cost-of-leading",
+        "navigating-opposition"
+      ]
+    },
+    {
+      "source": "o0ak5hjomotddhu6",
+      "target": "7kpvnzsnmotddhu7",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "grief-and-loss",
+        "lyric-mourning",
+        "darkness-and-despair"
+      ]
+    },
+    {
+      "source": "o0ak5hjomotddhu6",
+      "target": "gzb0wu37motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "obsession",
+        "death-haunting-the-living",
+        "gothic-atmosphere"
+      ]
+    },
+    {
+      "source": "5aqhrwjpmotddhu7",
+      "target": "vtsd0v3xmotddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "formal-experimentation",
+        "literary-modernism",
+        "language-as-play"
+      ]
+    },
+    {
+      "source": "vtsd0v3xmotddhu6",
+      "target": "7kpvnzsnmotddhu7",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "french-modernist-poetry",
+        "melancholy-and-longing",
+        "lyric-innovation"
+      ]
+    },
+    {
+      "source": "7kpvnzsnmotddhu7",
+      "target": "xaun5kjxmotddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "lyric-grief",
+        "identity-and-longing",
+        "love-and-loss-in-verse"
+      ]
+    },
+    {
+      "source": "qtfro7ctmotddhu6",
+      "target": "bkvj92x5motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "user-centered-design",
+        "product-development",
+        "human-usability"
+      ]
+    },
+    {
+      "source": "hjep1gbamotddhu7",
+      "target": "etms5clcmotddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "cognitive-performance",
+        "deliberate-practice",
+        "self-improvement"
+      ]
+    },
+    {
+      "source": "rjqae08rmotddhu7",
+      "target": "m911acy8motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "scientific-wonder",
+        "mathematics-and-beauty",
+        "intellectual-curiosity"
+      ]
+    },
+    {
+      "source": "bkvj92x5motddhu6",
+      "target": "th4iazlemotddhu7",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "product-discovery",
+        "customer-validation",
+        "startup-methodology"
+      ]
+    },
+    {
+      "source": "rwwbqk7mmotddhu7",
+      "target": "gabl4rh9motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "entrepreneurial-ambition",
+        "unconventional-paths-to-success",
+        "risk-taking"
+      ]
+    },
+    {
+      "source": "rwwbqk7mmotddhu7",
+      "target": "hh5kh7fkmotddhu7",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "paths-to-success",
+        "opportunity-and-access",
+        "mentorship"
+      ]
+    },
+    {
+      "source": "s012cdwfmotddhu7",
+      "target": "4ws5etpgmotddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "vulnerability-in-leadership",
+        "workplace-culture",
+        "systemic-change"
+      ]
+    },
+    {
+      "source": "w0d5xpy3motddhu7",
+      "target": "o0l4cv64motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "tech-business-strategy",
+        "platform-economics",
+        "digital-disruption"
+      ]
+    },
+    {
+      "source": "zyxfkbyomotddhu6",
+      "target": "gabl4rh9motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "ceo-memoir",
+        "building-iconic-brands",
+        "leadership-under-pressure"
+      ]
+    },
+    {
+      "source": "th4iazlemotddhu7",
+      "target": "1dobe0p0motddhu7",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "startup-methodology",
+        "product-market-fit",
+        "entrepreneurial-thinking"
+      ]
+    },
+    {
+      "source": "2jdeirebmotddhu6",
+      "target": "bkvj92x5motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "software-engineering-practice",
+        "tech-team-culture",
+        "professional-development"
+      ]
+    },
+    {
+      "source": "r6284x2ymotddhu6",
+      "target": "4lbqo0b5motddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "disease-and-inequality",
+        "medical-history",
+        "race-and-public-health"
+      ]
+    },
+    {
+      "source": "r6284x2ymotddhu6",
+      "target": "vqk2xsmbmotddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "human-vulnerability",
+        "science-and-society",
+        "essayistic-wonder"
+      ]
+    },
+    {
+      "source": "3c73g0ssmy3w3fwv",
+      "target": "ohyp0eyamotddhu6",
+      "score": 1,
+      "breakdown": {
+        "tfidfCat": 0,
+        "tfidfDesc": 0,
+        "tfidfShelf": 0,
+        "tfidfEnriched": 1,
+        "rating": 0
+      },
+      "sharedThemes": [
+        "confinement-and-inner-life",
+        "quiet-resilience",
+        "literary-character-study"
       ]
     }
   ]
